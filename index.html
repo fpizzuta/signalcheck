@@ -1009,7 +1009,7 @@
         } else if (forkRatio < 0.05 && stars > 500) {
           redFlags.push(`Low fork-to-star ratio (${(forkRatio * 100).toFixed(1)}%) - high passive bookmarking compared to hands-on usage.`);
         }
-        addB(1, 'Fork-to-star ratio', forkPts, 10, `Ratio is ${(forkRatio * 100).toFixed(1)}% (9% earns the full 10). Points are 10 x ratio / 9%, rounded, with a minimum of ${forkFloor}.`);
+        addB(1, 'Fork-to-star ratio', forkPts, 10, (forkRatio >= 0.09 ? `Ratio is ${(forkRatio * 100).toFixed(1)}%, which meets the 9% needed for full marks.` : `Ratio is ${(forkRatio * 100).toFixed(1)}%. Full marks need 9%, so points scale down proportionally (10 x ratio / 9%, rounded, minimum ${forkFloor}).`));
 
         if (packageInfo.dependentsCount !== null && packageInfo.dependentsCount > 0) {
           const depPts = Math.min(15, Math.round(Math.log10(packageInfo.dependentsCount + 1) * 4));
