@@ -383,6 +383,15 @@
         </div>
       </section>
 
+      <!-- Score Breakdown -->
+      <section id="score-breakdown" class="glass-card p-5 sm:p-6 space-y-4">
+        <div class="border-b border-borderSubtle pb-3">
+          <h3 class="text-base font-semibold text-white">How this score was calculated</h3>
+          <p class="text-xs text-gray-400 mt-1">Every point earned or lost is listed below with the value that was measured. The rubric is a fixed set of heuristics applied the same way to every repository, not a judgment of quality.</p>
+        </div>
+        <div id="breakdownBody" class="space-y-6"></div>
+      </section>
+
       <!-- Claude Skill Deep Inspection Panel (Visible when SKILL.md found) -->
       <section id="skillAuditSection" class="hidden glass-card p-5 sm:p-6 space-y-4 border-purple-500/40">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borderSubtle pb-3">
@@ -801,7 +810,18 @@
           const filePaths = treeData.filter(item => item.type === 'blob').map(item => item.path);
           const hasTests = filePaths.some(p => /(^|\/)(tests?|__tests__|spec|evals?)(\/|$)/i.test(p));
           const hasEvals = filePaths.some(p => /(^|\/)evals?(\/|$)/i.test(p));
-          const hasCI = filePaths.some(p => p.startsWith('.github/workflows/'));
+          const ciChecks = [
+            ['GitHub Actions', p => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(p)],
+            ['CircleCI', p => p === '.circleci/config.yml' || p === '.circleci/config.yaml'],
+            ['GitLab CI', p => p === '.gitlab-ci.yml'],
+            ['Azure Pipelines', p => /^azure-pipelines(\.ya?ml)$/i.test(p) || /^\.azure-pipelines\/[^/]+\.ya?ml$/i.test(p)],
+            ['Jenkins', p => /(^|\/)Jenkinsfile$/.test(p)],
+            ['Travis CI', p => p === '.travis.yml'],
+            ['Bitrise', p => p === 'bitrise.yml'],
+          ];
+          const ciFound = ciChecks.find(([, test]) => filePaths.some(test));
+          const ciSystem = ciFound ? ciFound[0] : null;
+          const hasCI = !!ciSystem;
 
           // Detect Claude Skills / Agent Instruction files
           // Only SKILL.md marks a skill repo. CLAUDE.md and .claude/ appear in ordinary projects too.
@@ -905,6 +925,7 @@
             hasTests,
             hasEvals,
             hasCI,
+            ciSystem,
             isSkillRepo,
             skillFiles,
             inspectedSkills,
@@ -940,7 +961,7 @@
       function computeAuditScores(ctx) {
         const {
           repoData, releases, closedIssues, contributors,
-          hasTests, hasEvals, hasCI, isSkillRepo,
+          hasTests, hasEvals, hasCI, ciSystem, isSkillRepo,
           skillFiles, inspectedSkills, helperScripts, scriptWarnings, scriptsScanned, packageInfo,
           openIssues, contributorsCapped, treeFailed, treeTruncated
         } = ctx;
@@ -953,6 +974,13 @@
 
         const greenFlags = [];
         const redFlags = [];
+        const breakdown = [];
+        const addB = (pillar, label, points, max, note) => breakdown.push({ pillar, label, points, max, note });
+        const capPillar = (pillar, raw) => {
+          const capped = Math.min(25, raw);
+          if (capped < raw) addB(pillar, 'Cap adjustment', capped - raw, 0, 'A pillar is capped at 25 points.');
+          return capped;
+        };
 
         if (treeFailed) {
           redFlags.push('Could not load the file tree, so test, CI and skill detection may be incomplete.');
@@ -965,50 +993,63 @@
         const starMagnitude = Math.min(60, Math.log10(stars + 1) * 12);
         const velocityScore = Math.min(40, starsPerDay * 2.5);
         const hypeScore = Math.round(Math.min(100, starMagnitude + velocityScore));
+        const hypeBreakdown = [
+          { label: 'Star magnitude', points: Math.round(starMagnitude * 10) / 10, max: 60, note: `${stars.toLocaleString()} stars: log10(stars + 1) x 12, capped at 60.` },
+          { label: 'Star velocity', points: Math.round(velocityScore * 10) / 10, max: 40, note: `${starsPerDay.toFixed(2)} stars per day over the repo's lifetime (${ageDays} days): stars per day x 2.5, capped at 40.` },
+        ];
 
         // --- PILLAR 1: ADOPTION & ECOSYSTEM (0 - 25) ---
         let p1 = 0;
         const forkRatio = stars > 0 ? (forks / stars) : 0;
-        if (forkRatio >= 0.12) {
-          p1 += 10;
+        const forkFloor = stars > 500 ? 2 : 4;
+        const forkPts = Math.min(10, Math.max(forkFloor, Math.round(10 * forkRatio / 0.09)));
+        p1 += forkPts;
+        if (forkRatio >= 0.09) {
           greenFlags.push(`Healthy fork-to-star ratio (${(forkRatio * 100).toFixed(1)}%), indicating active customization or contributions.`);
-        } else if (forkRatio >= 0.05) {
-          p1 += 6;
-        } else if (stars > 500) {
-          p1 += 2;
+        } else if (forkRatio < 0.05 && stars > 500) {
           redFlags.push(`Low fork-to-star ratio (${(forkRatio * 100).toFixed(1)}%) - high passive bookmarking compared to hands-on usage.`);
-        } else {
-          p1 += 4;
         }
+        addB(1, 'Fork-to-star ratio', forkPts, 10, `Ratio is ${(forkRatio * 100).toFixed(1)}% (9% earns the full 10). Points are 10 x ratio / 9%, rounded, with a minimum of ${forkFloor}.`);
 
         if (packageInfo.dependentsCount !== null && packageInfo.dependentsCount > 0) {
-          p1 += Math.min(15, Math.round(Math.log10(packageInfo.dependentsCount + 1) * 4));
+          const depPts = Math.min(15, Math.round(Math.log10(packageInfo.dependentsCount + 1) * 4));
+          p1 += depPts;
+          addB(1, 'Public dependents', depPts, 15, `${packageInfo.dependentsCount.toLocaleString()} dependent packages on deps.dev: log10(dependents + 1) x 4, capped at 15.`);
           greenFlags.push(`Verified ${packageInfo.dependentsCount.toLocaleString()} public dependent packages on deps.dev (${packageInfo.ecosystem}: ${packageInfo.name}).`);
         } else if (packageInfo.ecosystem) {
           p1 += 7;
+          addB(1, 'Package published', 7, 15, `Package manifest found (${packageInfo.ecosystem}) but deps.dev returned no dependents data, so a flat 7 is given.`);
           greenFlags.push(`Package manifest detected (${packageInfo.ecosystem}: ${packageInfo.name}), but deps.dev returned no dependents data.`);
         } else if (isSkillRepo && forks >= 25) {
-          p1 += Math.min(13, Math.round(Math.log10(forks + 1) * 5));
+          const skForkPts = Math.min(13, Math.round(Math.log10(forks + 1) * 5));
+          p1 += skForkPts;
+          addB(1, 'Skill repo forks', skForkPts, 13, `${forks.toLocaleString()} forks: log10(forks + 1) x 5, capped at 13. Skill repos have no package dependents, so forks stand in for usage.`);
           greenFlags.push(`Skill repo has ${forks.toLocaleString()} forks - strong signal that developers are cloning and adapting these skills.`);
         } else {
-          p1 += Math.min(8, Math.round(Math.log10(forks + 1) * 3));
+          const smallForkPts = Math.min(8, Math.round(Math.log10(forks + 1) * 3));
+          p1 += smallForkPts;
+          addB(1, 'Usage evidence', smallForkPts, 8, `No package dependents found${isSkillRepo ? ' and fewer than 25 forks' : ''}. ${forks.toLocaleString()} forks: log10(forks + 1) x 3, capped at 8.`);
           if (!isSkillRepo && stars > 1000) {
             redFlags.push('No public npm/PyPI package dependents detected via deps.dev; verify production usage via GitHub Dependents.');
           }
         }
-        p1 = Math.min(25, p1);
+        p1 = capPillar(1, p1);
 
         // --- PILLAR 2: MAINTENANCE & SURVIVAL (0 - 25) ---
         let p2 = 0;
         if (daysSincePush <= 14) {
           p2 += 10;
+          addB(2, 'Recent code push', 10, 10, `Last push ${daysSincePush} day(s) ago (10 points within 14 days).`);
           greenFlags.push(`Actively maintained - last code push was ${daysSincePush === 0 ? 'today' : daysSincePush + ' days ago'}.`);
         } else if (daysSincePush <= 60) {
           p2 += 7;
+          addB(2, 'Recent code push', 7, 10, `Last push ${daysSincePush} days ago (7 points within 60 days, 10 within 14).`);
         } else if (daysSincePush <= 180) {
           p2 += 3;
+          addB(2, 'Recent code push', 3, 10, `Last push ${daysSincePush} days ago (3 points within 180 days, 7 within 60).`);
           redFlags.push(`Slowing down - no commits pushed in ${daysSincePush} days.`);
         } else {
+          addB(2, 'Recent code push', 0, 10, `Last push ${daysSincePush} days ago, past the 180 day cutoff.`);
           redFlags.push(`Stale repository - untouched for ${daysSincePush} days (${Math.round(daysSincePush / 30)} months).`);
         }
 
@@ -1016,9 +1057,15 @@
         const latestRelease = releases[0];
         if (latestRelease) {
           const relDays = daysAgo(latestRelease.published_at);
-          p2 += relDays <= 90 ? 8 : 4;
+          const relPts = relDays <= 90 ? 8 : 4;
+          p2 += relPts;
+          addB(2, 'Tagged releases', relPts, 8, `Latest release ${latestRelease.tag_name} was ${relDays} days ago (8 points within 90 days, otherwise 4).`);
           greenFlags.push(`Ships versioned releases (latest: ${latestRelease.tag_name}, ${relDays}d ago).`);
+        } else if (isSkillRepo && daysSincePush <= 60) {
+          p2 += 4;
+          addB(2, 'Tagged releases', 4, 8, 'No tagged releases, but skill and content repos are usually versioned by commit, and this one was pushed within 60 days, so half credit is given with no warning.');
         } else {
+          addB(2, 'Tagged releases', 0, 8, 'No tagged GitHub Releases found, so consumers must track raw branch commits.');
           redFlags.push('No tagged GitHub Releases found - consumers must track raw branch commits.');
         }
 
@@ -1032,17 +1079,22 @@
           medianCloseDays = durations[Math.floor(durations.length / 2)];
           if (medianCloseDays <= 14) {
             p2 += 7;
+            addB(2, 'Issue turnaround', 7, 7, `Median close time on recent issues is ${medianCloseDays.toFixed(1)} days (7 points at 14 days or less).`);
             greenFlags.push(`Fast issue resolution - median close time on recent issues is ${medianCloseDays.toFixed(1)} days.`);
           } else if (medianCloseDays <= 45) {
             p2 += 4;
+            addB(2, 'Issue turnaround', 4, 7, `Median close time on recent issues is ${medianCloseDays.toFixed(1)} days (4 points at 45 days or less, 7 at 14 or less).`);
           } else {
             p2 += 2;
+            addB(2, 'Issue turnaround', 2, 7, `Median close time on recent issues is ${Math.round(medianCloseDays)} days, over the 45 day line (2 points).`);
             redFlags.push(`Slow issue triage - recent closed issues took a median of ${Math.round(medianCloseDays)} days.`);
           }
         } else if (repoData.open_issues_count === 0 && stars > 300) {
+          addB(2, 'Issue turnaround', 0, 7, 'No open or closed issues despite more than 300 stars, which often means nobody has run the code yet.');
           redFlags.push('Zero open or closed issues despite high star count - often indicates nobody has actually run the code yet.');
         } else {
           p2 += 3;
+          addB(2, 'Issue turnaround', 3, 7, 'No recent closed issues to measure, so a neutral 3 is given.');
         }
         // Oldest open issues: a fast median close time only covers issues that were already closed
         const realOpenIssues = openIssues.filter(i => !i.pull_request);
@@ -1050,7 +1102,7 @@
         if (oldestOpenAgeDays !== null && oldestOpenAgeDays > 1095 && medianCloseDays !== null && medianCloseDays <= 14) {
           redFlags.push(`Backlog age: the oldest open issue is ${(oldestOpenAgeDays / 365).toFixed(1)} years old, so the fast median close time may only reflect quick wins.`);
         }
-        p2 = Math.min(25, p2);
+        p2 = capPillar(2, p2);
 
         // --- PILLAR 3: CONTRIBUTORS, BUS FACTOR & CI (0 - 25) ---
         let p3 = 0;
@@ -1060,35 +1112,49 @@
           topContributorPct = totalCommits > 0 ? Math.round((contributors[0].contributions / totalCommits) * 100) : 100;
           if (contributors.length >= 5 && topContributorPct < 70) {
             p3 += 11;
+            addB(3, 'Contributor breadth', 11, 11, `${contributors.length}${contributorsCapped ? '+' : ''} human contributors in the top 10, and the top author holds ${topContributorPct}% (11 points needs 5 or more contributors and under 70%).`);
             greenFlags.push(`Healthy contributor breadth (${contributors.length}${contributorsCapped ? '+' : ''} human contributors in the top 10; the top author holds ${topContributorPct}% of those commits).`);
           } else if (contributors.length >= 2) {
             p3 += 7;
+            addB(3, 'Contributor breadth', 7, 11, `${contributors.length} human contributors, top author holds ${topContributorPct}% (11 points needs 5 or more contributors and under 70%).`);
           } else {
             p3 += 3;
+            addB(3, 'Contributor breadth', 3, 11, 'A single human contributor, so the bus factor is one.');
             redFlags.push(`Single-maintainer bus factor (${topContributorPct}% of commits by one account).`);
           }
         }
 
+        if (!(Array.isArray(contributors) && contributors.length > 0)) {
+          addB(3, 'Contributor breadth', 0, 11, 'Contributor data was not available.');
+        }
         if (hasTests) {
           p3 += 8;
+          addB(3, 'Tests or evals', 8, 8, hasEvals ? 'An evals/ directory was found in the file tree.' : 'A tests, spec or __tests__ directory was found in the file tree.');
           greenFlags.push(hasEvals ? 'Includes dedicated evals/benchmark suite for prompt/agent verification.' : 'Includes automated test directory (tests/ or spec/).');
         } else {
+          addB(3, 'Tests or evals', 0, 8, 'No tests, spec or evals directory found in the file tree.');
           redFlags.push(isSkillRepo ? 'No evals/ or tests/ directory found to verify skill trigger accuracy.' : 'No standard tests/ directory detected in the repository tree.');
         }
 
         if (hasCI) {
           p3 += 6;
-          greenFlags.push('Automated GitHub Actions CI workflows configured.');
+          addB(3, 'Continuous integration', 6, 6, `${ciSystem} configuration found in the file tree.`);
+          greenFlags.push(`Automated CI configured (${ciSystem}).`);
+        } else {
+          addB(3, 'Continuous integration', 0, 6, 'No CI config found (checked GitHub Actions, CircleCI, GitLab CI, Azure Pipelines, Jenkins, Travis CI and Bitrise). CI run elsewhere, for example by an external service, is not visible to this check.');
         }
-        p3 = Math.min(25, p3);
+        p3 = capPillar(3, p3);
 
         // --- PILLAR 4: CLAUDE SKILL QUALITY OR CODEBASE HYGIENE (0 - 25) ---
         let p4 = 0;
         if (isSkillRepo) {
           p4 += 6; // Detected valid skill structure
+          addB(4, 'Skill structure detected', 6, 6, `${skillFiles.length} SKILL.md file(s) found.`);
           if (inspectedSkills.length > 0) {
             const avgSkillScore = inspectedSkills.reduce((a, s) => a + s.skillQuality, 0) / inspectedSkills.length;
-            p4 += Math.round((avgSkillScore / 10) * 14);
+            const skQualPts = Math.round((avgSkillScore / 10) * 14);
+            p4 += skQualPts;
+            addB(4, 'SKILL.md quality', skQualPts, 14, `Sampled ${inspectedSkills.length} of ${skillFiles.length} SKILL.md file(s), average quality ${avgSkillScore.toFixed(1)} out of 10. Points are quality / 10 x 14. Quality rewards valid frontmatter and name, a trigger description, a concise body and progressive disclosure.`);
 
             const hasGoodFm = inspectedSkills.every(s => s.hasFrontmatter && s.hasTriggerDesc);
             if (hasGoodFm) {
@@ -1116,50 +1182,82 @@
             if (declared > 0) greenFlags.push(`${declared} of ${inspectedSkills.length} sampled skill(s) declare allowed-tools, which limits what the skill can do.`);
           }
 
+          if (inspectedSkills.length === 0) {
+            addB(4, 'SKILL.md quality', 0, 14, 'No SKILL.md file could be read, so quality could not be scored.');
+          }
           if (scriptWarnings.length === 0) {
             p4 += 5;
+            addB(4, 'Bundled script scan', 5, 5, scriptsScanned > 0 ? `${scriptsScanned} of ${helperScripts.length} bundled script(s) sampled with no red-flag patterns (a heuristic, not a security audit).` : 'No bundled scripts to flag.');
             if (scriptsScanned > 0) {
               greenFlags.push(`Heuristic scan of ${scriptsScanned} of ${helperScripts.length} bundled script(s) found no red-flag patterns (this is not a security audit).`);
             }
           } else {
+            addB(4, 'Bundled script scan', 0, 5, `${scriptWarnings.length} of ${scriptsScanned} sampled script(s) matched a red-flag pattern: ${scriptWarnings[0]}.`);
             redFlags.push(`Heuristic scan flagged patterns worth a manual look: ${scriptWarnings[0]}.`);
           }
         } else {
           // Standard repo hygiene
-          if (repoData.license) p4 += 7;
-          else redFlags.push('No open-source license detected.');
+          if (repoData.license) {
+            p4 += 7;
+            addB(4, 'License', 7, 7, `${repoData.license.spdx_id || repoData.license.name} license detected.`);
+          } else {
+            addB(4, 'License', 0, 7, 'No open-source license detected.');
+            redFlags.push('No open-source license detected.');
+          }
 
-          if (repoData.description && repoData.topics && repoData.topics.length > 0) p4 += 6;
-          if (hasTests && hasCI) p4 += 7;
-          if (!repoData.archived) p4 += 5;
-          else redFlags.push('Repository is officially archived (read-only).');
+          const docsOk = !!(repoData.description && repoData.topics && repoData.topics.length > 0);
+          if (docsOk) p4 += 6;
+          addB(4, 'Description and topics', docsOk ? 6 : 0, 6, docsOk ? `Has a description and ${repoData.topics.length} topic(s).` : 'Needs both a description and at least one topic.');
+          const tciOk = !!(hasTests && hasCI);
+          if (tciOk) p4 += 7;
+          addB(4, 'Tests plus CI together', tciOk ? 7 : 0, 7, tciOk ? 'Both tests and CI were detected.' : `Needs both tests and CI (tests: ${hasTests ? 'yes' : 'no'}, CI: ${hasCI ? 'yes' : 'no'}).`);
+          if (!repoData.archived) {
+            p4 += 5;
+            addB(4, 'Not archived', 5, 5, 'Repository is active, not archived.');
+          } else {
+            addB(4, 'Not archived', 0, 5, 'Repository is archived (read-only).');
+            redFlags.push('Repository is officially archived (read-only).');
+          }
         }
-        p4 = Math.min(25, p4);
+        p4 = capPillar(4, p4);
 
         const substanceScore = Math.min(100, p1 + p2 + p3 + p4);
 
         // Determine Verdict Classification
         let verdict = 'Balanced Project';
         let verdictTone = 'blue';
+        let verdictReason = '';
         const releasedWithinYear = latestRelease && daysAgo(latestRelease.published_at) <= 365;
         if (repoData.archived || (daysSincePush > 240 && !releasedWithinYear)) {
           verdict = 'Archived / Stale';
           verdictTone = 'red';
+          verdictReason = repoData.archived
+            ? 'The repository is archived, which overrides every other rule.'
+            : `Last push was ${daysSincePush} days ago (over 240) and there is no release within the last 365 days.`;
         } else if (isSkillRepo && substanceScore >= 72) {
           verdict = 'Well-Engineered Skill Pack';
           verdictTone = 'purple';
+          verdictReason = `Skill repo with a Substance Score of ${substanceScore} (needs 72 or more).`;
         } else if (substanceScore >= 75 && hypeScore >= 70) {
           verdict = 'Battle-Tested Workhorse';
           verdictTone = 'emerald';
+          verdictReason = `Substance ${substanceScore} (needs 75 or more) and Hype ${hypeScore} (needs 70 or more).`;
         } else if (substanceScore >= 68 && hypeScore < 65) {
           verdict = 'High-Signal Hidden Gem';
           verdictTone = 'emerald';
+          verdictReason = `Substance ${substanceScore} (needs 68 or more) with Hype ${hypeScore} (must be under 65).`;
         } else if (hypeScore >= 70 && substanceScore < 50) {
           verdict = 'Social Media Hype / Early Stage';
           verdictTone = 'amber';
+          verdictReason = `Hype ${hypeScore} (70 or more) is well ahead of Substance ${substanceScore} (under 50).`;
         } else if (substanceScore < 45) {
           verdict = 'Low Substance / Prototype';
           verdictTone = 'amber';
+          verdictReason = `Substance ${substanceScore} is under 45.`;
+        } else {
+          verdictReason = isSkillRepo
+            ? `No other rule matched. A skill pack verdict needs Substance 72 or more (currently ${substanceScore}).`
+            : `No other rule matched. Workhorse needs Substance 75 and Hype 70 (currently ${substanceScore} and ${hypeScore}). Hidden Gem needs Substance 68 with Hype under 65.`;
         }
 
         return {
@@ -1177,6 +1275,7 @@
           hasTests,
           hasEvals,
           hasCI,
+          ciSystem,
           isSkillRepo,
           skillFiles,
           inspectedSkills,
@@ -1188,9 +1287,73 @@
           scores: { substanceScore, hypeScore, p1, p2, p3, p4 },
           verdict,
           verdictTone,
+          verdictReason,
+          breakdown,
+          hypeBreakdown,
           greenFlags,
           redFlags,
         };
+      }
+
+      const PILLAR_NAMES = { 1: '1. Adoption & Ecosystem', 2: '2. Maintenance & Survival', 3: '3. Contributors, Tests & CI', 4: '4. Skill Quality or Codebase Hygiene' };
+
+      function renderBreakdown(res) {
+        const body = document.getElementById('breakdownBody');
+        const sub = { 1: res.scores.p1, 2: res.scores.p2, 3: res.scores.p3, 4: res.scores.p4 };
+        const pillarTitle = n => (n === 4 ? (res.isSkillRepo ? '4. Claude Skill & Prompt Audit' : '4. Codebase & Docs Hygiene') : PILLAR_NAMES[n]);
+        const rowClass = r => (r.max > 0 && r.points >= r.max) ? 'text-emerald-300' : (r.points < 0 || r.points < r.max) ? 'text-amber-300' : 'text-gray-300';
+        let html = '';
+        [1, 2, 3, 4].forEach(n => {
+          const rows = res.breakdown.filter(r => r.pillar === n);
+          html += `<div>
+            <div class="flex items-baseline justify-between mb-2">
+              <h4 class="text-sm font-semibold text-white">${escapeHtml(pillarTitle(n))}</h4>
+              <span class="text-xs font-mono text-gray-300">${sub[n]}/25</span>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-xs">
+              <tbody>${rows.map(r => `<tr class="border-t border-borderSubtle align-top">
+                <td class="py-2 pr-3 text-gray-200 whitespace-nowrap">${escapeHtml(r.label)}</td>
+                <td class="py-2 pr-3 font-mono whitespace-nowrap ${rowClass(r)}">${r.points}${r.max > 0 ? `/${r.max}` : ''}</td>
+                <td class="py-2 text-gray-400">${escapeHtml(r.note)}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>
+          </div>`;
+        });
+        const hypeRows = res.hypeBreakdown;
+        html += `<div>
+          <div class="flex items-baseline justify-between mb-2">
+            <h4 class="text-sm font-semibold text-white">Hype Index</h4>
+            <span class="text-xs font-mono text-gray-300">${res.scores.hypeScore}/100</span>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-xs"><tbody>${hypeRows.map(r => `<tr class="border-t border-borderSubtle align-top">
+            <td class="py-2 pr-3 text-gray-200 whitespace-nowrap">${escapeHtml(r.label)}</td>
+            <td class="py-2 pr-3 font-mono whitespace-nowrap text-gray-300">${r.points}/${r.max}</td>
+            <td class="py-2 text-gray-400">${escapeHtml(r.note)}</td>
+          </tr>`).join('')}</tbody></table></div>
+          <p class="text-[11px] text-gray-500 mt-1">The Hype Index measures popularity only. It does not feed into the Substance Score.</p>
+        </div>
+        <div>
+          <h4 class="text-sm font-semibold text-white mb-1">Verdict: ${escapeHtml(res.verdict)}</h4>
+          <p class="text-xs text-gray-400">${escapeHtml(res.verdictReason)}</p>
+          <p class="text-[11px] text-gray-500 mt-1">Rules are checked in this order, and the first match wins: archived or stale; skill pack (skill repo, Substance 72+); workhorse (Substance 75+, Hype 70+); hidden gem (Substance 68+, Hype under 65); hype (Hype 70+, Substance under 50); low substance (under 45); otherwise balanced.</p>
+        </div>`;
+        body.innerHTML = html;
+      }
+
+      function breakdownMarkdown(res) {
+        const cell = t => String(t).replace(/\|/g, '/').replace(/\n/g, ' ');
+        const out = ['', '### How this score was calculated', ''];
+        [1, 2, 3, 4].forEach(n => {
+          const rows = res.breakdown.filter(r => r.pillar === n);
+          const sub = res.scores['p' + n];
+          out.push(`**${n === 4 ? (res.isSkillRepo ? '4. Claude Skill & Prompt Audit' : '4. Codebase & Docs Hygiene') : PILLAR_NAMES[n]}: ${sub}/25**`, '', '| Item | Points | Reason |', '| --- | --- | --- |');
+          rows.forEach(r => out.push(`| ${cell(r.label)} | ${r.points}${r.max > 0 ? '/' + r.max : ''} | ${cell(r.note)} |`));
+          out.push('');
+        });
+        out.push(`**Hype Index: ${res.scores.hypeScore}/100**`, '', '| Item | Points | Reason |', '| --- | --- | --- |');
+        res.hypeBreakdown.forEach(r => out.push(`| ${cell(r.label)} | ${r.points}/${r.max} | ${cell(r.note)} |`));
+        out.push('', `**Verdict (${res.verdict}):** ${res.verdictReason}`);
+        return out;
       }
 
       // Render Results into UI
@@ -1270,7 +1433,7 @@
         document.getElementById('mTestsDetected').textContent = res.hasEvals
           ? 'Yes (evals/ + tests)'
           : res.hasTests ? 'Yes (tests/ directory)' : 'Not detected';
-        document.getElementById('mCiDetected').textContent = res.hasCI ? 'GitHub Actions active' : 'None detected';
+        document.getElementById('mCiDetected').textContent = res.hasCI ? `${res.ciSystem} active` : 'None detected';
 
         // Pillar 4: Dynamic Skill vs Codebase Hygiene
         document.getElementById('pillar4Score').textContent = `${scores.p4}/25`;
@@ -1298,6 +1461,8 @@
           document.getElementById('p4Row3Label').textContent = 'Repository State';
           document.getElementById('p4Row3Val').textContent = repoData.archived ? 'Archived (Read-Only)' : 'Active';
         }
+
+        renderBreakdown(res);
 
         // Render Skill Deep Inspection Cards if Skill Repo
         const skillSection = document.getElementById('skillAuditSection');
@@ -1360,6 +1525,7 @@
           '',
           '### Warnings & Risk Factors',
           ...(res.redFlags.length ? res.redFlags.map(f => `- ⚠️ ${f}`) : ['- None detected']),
+          ...breakdownMarkdown(res),
         ].join('\n');
 
         el.loadingState.classList.add('hidden');
