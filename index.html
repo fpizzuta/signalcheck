@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SignalCheck — GitHub Repo & Claude Skill Auditor</title>
+  <meta name="description" content="SignalCheck audits GitHub repositories and Claude Skill repos for real adoption, maintenance health and skill quality, beyond star counts." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233fb950' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z'/%3E%3C/svg%3E" />
+  <title>SignalCheck - GitHub Repo & Claude Skill Auditor</title>
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter & JetBrains Mono -->
@@ -107,7 +109,7 @@
     <div id="patDrawer" class="hidden border-t border-borderSubtle bg-canvas/95">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div class="text-xs text-gray-400 max-w-xl">
-          <strong class="text-gray-200">Why add a token?</strong> Unauthenticated browsers get 60 GitHub API calls/hr (~8 audits). A read-only Personal Access Token (no scopes needed for public repos) raises your limit to <span class="text-emerald-400 font-mono">5,000/hr</span>. Stored strictly in your browser's <code class="text-gray-300">localStorage</code>.
+          <strong class="text-gray-200">Why add a token?</strong> Unauthenticated browsers get 60 GitHub API calls/hr (~8 audits). A read-only Personal Access Token (no scopes needed for public repos) raises your limit to <span class="text-emerald-400 font-mono">5,000/hr</span>. Use a fine-grained token limited to read-only access on public repositories. It is kept only for this browser tab (<code class="text-gray-300">sessionStorage</code>) and is gone when you close the tab.
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
           <input id="patInput" type="password" placeholder="ghp_... or github_pat_..." class="w-full sm:w-64 px-3 py-1.5 text-xs font-mono rounded-lg bg-surface border border-borderSubtle text-white focus:outline-none focus:border-blue-500" />
@@ -195,7 +197,7 @@
       <div class="max-w-lg mx-auto space-y-2">
         <h2 class="text-lg font-semibold text-white">Stop trusting vanity star counts</h2>
         <p class="text-sm text-gray-400 leading-relaxed">
-          Enter any GitHub repository above to measure <span class="text-gray-200">real adoption signals</span>, <span class="text-gray-200">maintainer responsiveness</span>, <span class="text-gray-200">bus factor</span>, and—for AI agent repos—<span class="text-purple-400">SKILL.md token bloat, frontmatter quality & script safety</span>.
+          Enter any GitHub repository above to measure <span class="text-gray-200">real adoption signals</span>, <span class="text-gray-200">maintainer responsiveness</span>, <span class="text-gray-200">bus factor</span>, and for AI agent repos, <span class="text-purple-400">SKILL.md token bloat, frontmatter quality & script safety</span>.
         </p>
       </div>
     </section>
@@ -268,7 +270,7 @@
                 </div>
               </div>
               <span class="mt-1.5 text-xs font-semibold text-purple-400">Hype Index</span>
-              <span class="text-[11px] text-gray-500">Star Velocity & Reach</span>
+              <span class="text-[11px] text-gray-500">Stars + lifetime avg velocity</span>
             </div>
           </div>
         </div>
@@ -341,7 +343,7 @@
           </div>
           <div class="space-y-2.5 text-xs">
             <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
-              <span class="text-gray-400">Top Contributor Share (Bus Factor)</span>
+              <span class="text-gray-400">Top Contributor Share (top 10, no bots)</span>
               <span id="mBusFactor" class="font-mono text-gray-200">--</span>
             </div>
             <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
@@ -381,7 +383,7 @@
         </div>
       </section>
 
-      <!-- Claude Skill Deep Inspection Panel (Visible when SKILL.md / CLAUDE.md found) -->
+      <!-- Claude Skill Deep Inspection Panel (Visible when SKILL.md found) -->
       <section id="skillAuditSection" class="hidden glass-card p-5 sm:p-6 space-y-4 border-purple-500/40">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borderSubtle pb-3">
           <div class="flex items-center gap-2.5">
@@ -437,7 +439,7 @@
   <!-- Footer -->
   <footer class="border-t border-borderSubtle py-5 text-center text-xs text-gray-500">
     <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-      <span>100% client-side static web app — runs directly via GitHub REST API & deps.dev</span>
+      <span>100% client-side static web app - runs directly via GitHub REST API & deps.dev</span>
       <span class="font-mono text-gray-400">Built to judge repositories by engineering reality, not star counts</span>
     </div>
   </footer>
@@ -447,7 +449,11 @@
     (() => {
       // State & DOM References
       const state = {
-        pat: localStorage.getItem('signalcheck_gh_pat') || '',
+        pat: (() => {
+          // Older versions kept the token in localStorage, which is shared by every page on the same github.io account. Remove it.
+          try { localStorage.removeItem('signalcheck_gh_pat'); } catch { /* ignore */ }
+          try { return sessionStorage.getItem('signalcheck_gh_pat') || ''; } catch { return ''; }
+        })(),
         lastMarkdownReport: '',
       };
 
@@ -486,6 +492,9 @@
       }
       syncPatUI();
 
+      // Show the real remaining quota on load (the /rate_limit call itself is free)
+      ghFetch('/rate_limit').catch(() => {});
+
       // PAT Drawer Toggle & Save/Clear Handlers
       el.togglePatBtn.addEventListener('click', () => {
         el.patDrawer.classList.toggle('hidden');
@@ -498,15 +507,15 @@
           return;
         }
         state.pat = val;
-        localStorage.setItem('signalcheck_gh_pat', val);
+        try { sessionStorage.setItem('signalcheck_gh_pat', val); } catch { /* storage unavailable: token lasts until reload */ }
         syncPatUI();
         el.patDrawer.classList.add('hidden');
-        showBanner('GitHub token saved to localStorage. Rate limit increased to 5,000 requests/hour.', 'success');
+        showBanner('GitHub token saved for this tab session only. Rate limit increased to 5,000 requests/hour.', 'success');
       });
 
       el.clearPatBtn.addEventListener('click', () => {
         state.pat = '';
-        localStorage.removeItem('signalcheck_gh_pat');
+        try { sessionStorage.removeItem('signalcheck_gh_pat'); } catch { /* ignore */ }
         syncPatUI();
         showBanner('GitHub token removed from browser storage.', 'info');
       });
@@ -525,6 +534,15 @@
         e.preventDefault();
         runAudit(el.repoInput.value);
       });
+
+      // Shareable deep link: ?repo=owner/name
+      try {
+        const deepLinkRepo = new URLSearchParams(location.search).get('repo');
+        if (deepLinkRepo && parseRepoInput(deepLinkRepo)) {
+          el.repoInput.value = deepLinkRepo;
+          runAudit(deepLinkRepo);
+        }
+      } catch { /* ignore */ }
 
       // Copy Markdown Report (Uses execCommand fallback for iframe compatibility)
       el.copyReportBtn.addEventListener('click', () => {
@@ -551,9 +569,9 @@
       function parseRepoInput(raw) {
         const cleaned = raw.trim().replace(/\/+$/, '').replace(/\.git$/, '');
         // Match full URL or shorthand owner/repo
-        const urlMatch = cleaned.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/([^\/\s]+)\/([^\/\s]+)/i);
+        const urlMatch = cleaned.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i);
         if (urlMatch) {
-          return { owner: urlMatch[1], repo: urlMatch[2] };
+          return { owner: urlMatch[1], repo: urlMatch[2].replace(/\.git$/i, '') };
         }
         const shortMatch = cleaned.match(/^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$/);
         if (shortMatch) {
@@ -592,19 +610,19 @@
         return isRaw ? response.text() : response.json();
       }
 
-      // Query deps.dev API for real package dependents (best-effort, non-blocking)
+      // Query deps.dev for real package dependents (best-effort). The dependents method has
+      // lived in the v3alpha API, so try it first and fall back to v3.
       async function fetchDepsDevInfo(system, packageName, version) {
-        try {
-          const cleanVersion = version ? version.replace(/^v/, '') : '';
-          const url = cleanVersion
-            ? `https://api.deps.dev/v3/systems/${system}/packages/${encodeURIComponent(packageName)}/versions/${encodeURIComponent(cleanVersion)}:dependents`
-            : `https://api.deps.dev/v3/systems/${system}/packages/${encodeURIComponent(packageName)}`;
-          const res = await fetch(url);
-          if (!res.ok) return null;
-          return await res.json();
-        } catch {
-          return null;
+        const cleanVersion = version ? String(version).replace(/^v/, '') : '';
+        if (!cleanVersion) return null;
+        const path = `/systems/${system}/packages/${encodeURIComponent(packageName)}/versions/${encodeURIComponent(cleanVersion)}:dependents`;
+        for (const api of ['v3alpha', 'v3']) {
+          try {
+            const res = await fetch(`https://api.deps.dev/${api}${path}`);
+            if (res.ok) return await res.json();
+          } catch { /* try the next API version */ }
         }
+        return null;
       }
 
       // Format relative days
@@ -612,6 +630,19 @@
         if (!dateStr) return Infinity;
         const diffMs = Date.now() - new Date(dateStr).getTime();
         return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+      }
+
+      // Encode each path segment but keep the slashes
+      function encodePath(p) {
+        return p.split('/').map(encodeURIComponent).join('/');
+      }
+
+      // Pick up to n items spread evenly across a list
+      function sampleEvenly(arr, n) {
+        if (arr.length <= n) return arr;
+        const out = [];
+        for (let i = 0; i < n; i++) out.push(arr[Math.floor((i * arr.length) / n)]);
+        return out;
       }
 
       function formatCompactNumber(num) {
@@ -637,40 +668,68 @@
         el.statusBanner.classList.add('hidden');
       }
 
-      // Inspect a SKILL.md or CLAUDE.md raw markdown string
+      // Read one frontmatter field. Supports inline values and YAML block scalars (> or |).
+      function getFmField(fm, key) {
+        const lines = fm.split('\n');
+        for (let i = 0; i < lines.length; i++) {
+          const m = lines[i].match(new RegExp('^' + key + '\\s*:\\s*(.*)$'));
+          if (!m) continue;
+          let val = m[1].trim();
+          if (val === '' || /^[>|][+-]?$/.test(val)) {
+            const parts = [];
+            for (let j = i + 1; j < lines.length && (/^\s+/.test(lines[j]) || lines[j].trim() === ''); j++) {
+              parts.push(lines[j].trim());
+            }
+            val = parts.join(' ').trim();
+          }
+          return val.replace(/^['"]|['"]$/g, '');
+        }
+        return null;
+      }
+
+      // Inspect a SKILL.md raw markdown string
       function analyzeSkillMarkdown(path, content) {
-        const lines = content.split('\n');
-        const lineCount = lines.length;
-        const estTokens = Math.round(content.length / 4); // ~4 chars per token heuristic
+        const text = content.replace(/\r\n/g, '\n');
+        const lineCount = text.split('\n').length;
+        const estTokens = Math.round(text.length / 4); // ~4 chars per token heuristic
 
-        // Check YAML frontmatter
         let hasFrontmatter = false;
-        let hasName = false;
-        let hasTriggerDesc = false;
-        let descriptionPreview = '';
-
-        if (content.startsWith('---')) {
-          const endIdx = content.indexOf('\n---', 3);
+        let fm = '';
+        let body = text;
+        if (text.startsWith('---')) {
+          const endIdx = text.indexOf('\n---', 3);
           if (endIdx !== -1) {
             hasFrontmatter = true;
-            const fm = content.slice(3, endIdx);
-            hasName = /^name\s*:/m.test(fm);
-            const descMatch = fm.match(/^description\s*:\s*(.+)/m);
-            if (descMatch && descMatch[1].trim().length > 15) {
-              hasTriggerDesc = true;
-              descriptionPreview = descMatch[1].trim().replace(/^['"]|['"]$/g, '');
-            }
+            fm = text.slice(3, endIdx);
+            body = text.slice(endIdx + 4);
           }
         }
 
-        // Check progressive disclosure / conciseness
-        const isConcise = lineCount <= 500;
-        const referencesSubfiles = /(references\/|scripts\/|assets\/|examples\/)/i.test(content);
+        const name = hasFrontmatter ? getFmField(fm, 'name') : null;
+        const description = hasFrontmatter ? getFmField(fm, 'description') : null;
+        const hasName = !!name;
+        const nameValid = hasName && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64;
+        const hasTriggerDesc = !!description && description.length > 15;
+        const descriptionTooLong = !!description && description.length > 1024;
+        const descriptionPreview = description || '';
+        const declaresAllowedTools = hasFrontmatter && /^allowed-tools\s*:/m.test(fm);
+
+        // Name + description are loaded for every conversation; the body loads only when the skill triggers
+        const descTokens = Math.round(((name ? name.length : 0) + (description ? description.length : 0)) / 4);
+        const bodyTokens = Math.round(body.length / 4);
+        const bodyLines = body.split('\n').length;
+
+        const folderName = path.includes('/') ? path.split('/').slice(-2, -1)[0] : null;
+        const nameMatchesFolder = !folderName || !name || folderName === name;
+
+        const isConcise = bodyLines <= 500;
+        const referencesSubfiles = /(references\/|scripts\/|assets\/|examples\/)/i.test(text);
 
         // Score this individual skill file (0 - 10)
         let skillQuality = 0;
-        if (hasFrontmatter && hasName) skillQuality += 2;
-        if (hasTriggerDesc) skillQuality += 3;
+        if (hasFrontmatter && nameValid) skillQuality += 2;
+        else if (hasFrontmatter && hasName) skillQuality += 1;
+        if (hasTriggerDesc) skillQuality += descriptionTooLong ? 1 : 3;
         if (isConcise) skillQuality += 3;
         if (referencesSubfiles || lineCount < 250) skillQuality += 2;
 
@@ -678,9 +737,15 @@
           path,
           lineCount,
           estTokens,
+          descTokens,
+          bodyTokens,
           hasFrontmatter,
           hasName,
+          nameValid,
+          nameMatchesFolder,
           hasTriggerDesc,
+          descriptionTooLong,
+          declaresAllowedTools,
           descriptionPreview,
           isConcise,
           referencesSubfiles,
@@ -698,6 +763,7 @@
         }
 
         const { owner, repo } = parsed;
+        try { history.replaceState(null, '', `?repo=${encodeURIComponent(owner + '/' + repo)}`); } catch { /* not allowed in sandboxed frames */ }
         el.emptyState.classList.add('hidden');
         el.resultsContainer.classList.add('hidden');
         el.loadingState.classList.remove('hidden');
@@ -712,17 +778,24 @@
           el.loadingStepText.textContent = 'Analyzing releases, issue turnaround, contributors & file tree...';
 
           // Fetch secondary signals in parallel
-          const [releasesRes, closedIssuesRes, contributorsRes, treeRes] = await Promise.allSettled([
+          const [releasesRes, closedIssuesRes, contributorsRes, treeRes, openIssuesRes] = await Promise.allSettled([
             ghFetch(`/repos/${owner}/${repo}/releases?per_page=10`),
             ghFetch(`/repos/${owner}/${repo}/issues?state=closed&per_page=20`),
             ghFetch(`/repos/${owner}/${repo}/contributors?per_page=10`),
             ghFetch(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`),
+            ghFetch(`/repos/${owner}/${repo}/issues?state=open&sort=created&direction=asc&per_page=10`),
           ]);
 
           const releases = releasesRes.status === 'fulfilled' ? releasesRes.value : [];
           const closedIssues = closedIssuesRes.status === 'fulfilled' ? closedIssuesRes.value : [];
-          const contributors = contributorsRes.status === 'fulfilled' ? contributorsRes.value : [];
+          const contributorsRaw = contributorsRes.status === 'fulfilled' && Array.isArray(contributorsRes.value) ? contributorsRes.value : [];
+          const contributorsCapped = contributorsRaw.length >= 10;
+          // Bots (dependabot, github-actions, ...) are not maintainers, so drop them from the bus factor math
+          const contributors = contributorsRaw.filter(c => c.type !== 'Bot' && !/\[bot\]$/i.test(c.login || ''));
+          const openIssues = openIssuesRes.status === 'fulfilled' && Array.isArray(openIssuesRes.value) ? openIssuesRes.value : [];
           const treeData = treeRes.status === 'fulfilled' && treeRes.value?.tree ? treeRes.value.tree : [];
+          const treeFailed = treeRes.status !== 'fulfilled';
+          const treeTruncated = treeRes.status === 'fulfilled' && !!treeRes.value?.truncated;
 
           // Detect files in tree
           const filePaths = treeData.filter(item => item.type === 'blob').map(item => item.path);
@@ -731,9 +804,11 @@
           const hasCI = filePaths.some(p => p.startsWith('.github/workflows/'));
 
           // Detect Claude Skills / Agent Instruction files
-          const skillFiles = filePaths.filter(p => /(^|\/)(SKILL\.md|CLAUDE\.md)$/i.test(p));
-          const helperScripts = filePaths.filter(p => /\.(py|sh)$/i.test(p) && !p.includes('test'));
-          const isSkillRepo = skillFiles.length > 0 || filePaths.some(p => p.includes('.claude/'));
+          // Only SKILL.md marks a skill repo. CLAUDE.md and .claude/ appear in ordinary projects too.
+          const skillFiles = filePaths.filter(p => /(^|\/)SKILL\.md$/i.test(p));
+          const isTestPath = p => /(^|\/)(tests?|__tests__|spec|evals?)\//i.test(p) || /(^|\/)(test_[^/]*|[^/]*[._-]tests?\.[^/.]+)$/i.test(p);
+          const helperScripts = filePaths.filter(p => /\.(py|sh|js|mjs|cjs|ts)$/i.test(p) && !isTestPath(p));
+          const isSkillRepo = skillFiles.length > 0;
 
           // Package registry detection (package.json or pyproject.toml)
           let packageInfo = { ecosystem: null, name: null, dependentsCount: null };
@@ -748,7 +823,8 @@
                 packageInfo.ecosystem = 'npm';
                 packageInfo.name = pkg.name;
                 const latestVer = releases[0]?.tag_name || pkg.version;
-                const depsData = await fetchDepsDevInfo('npm', pkg.name, latestVer);
+                let depsData = await fetchDepsDevInfo('npm', pkg.name, latestVer);
+                if (!depsData && pkg.version && pkg.version !== latestVer) depsData = await fetchDepsDevInfo('npm', pkg.name, pkg.version);
                 if (depsData && typeof depsData.dependentCount === 'number') {
                   packageInfo.dependentsCount = depsData.dependentCount;
                 }
@@ -757,7 +833,15 @@
           } else if (hasPyproject) {
             try {
               const rawPy = await ghFetch(`/repos/${owner}/${repo}/contents/pyproject.toml`, true);
-              const nameMatch = rawPy.match(/name\s*=\s*["']([^"']+)["']/);
+              // Read the name from the [project] table only, not from the first "name =" anywhere in the file
+              const projIdx = rawPy.search(/^\[project\]\s*$/m);
+              let projBlock = '';
+              if (projIdx !== -1) {
+                const rest = rawPy.slice(projIdx + 9);
+                const endIdx = rest.search(/^\[/m);
+                projBlock = endIdx === -1 ? rest : rest.slice(0, endIdx);
+              }
+              const nameMatch = projBlock.match(/^\s*name\s*=\s*["']([^"']+)["']/m);
               if (nameMatch) {
                 packageInfo.ecosystem = 'pypi';
                 packageInfo.name = nameMatch[1];
@@ -770,31 +854,34 @@
             } catch { /* ignore */ }
           }
 
-          // Inspect up to 3 SKILL.md / CLAUDE.md files if present
+          // Inspect up to 3 SKILL.md files (spread evenly across the repo) if present
           const inspectedSkills = [];
           if (skillFiles.length > 0) {
-            el.loadingStepText.textContent = `Inspecting ${Math.min(3, skillFiles.length)} SKILL.md / CLAUDE.md manifest(s)...`;
-            // Prioritize SKILL.md over CLAUDE.md
-            const sortedSkills = [...skillFiles].sort((a, b) => (a.endsWith('SKILL.md') ? -1 : 1));
-            for (const sPath of sortedSkills.slice(0, 3)) {
+            el.loadingStepText.textContent = `Inspecting ${Math.min(3, skillFiles.length)} SKILL.md manifest(s)...`;
+            for (const sPath of sampleEvenly([...skillFiles].sort(), 3)) {
               try {
-                const rawMd = await ghFetch(`/repos/${owner}/${repo}/contents/${encodeURIComponent(sPath)}`, true);
+                const rawMd = await ghFetch(`/repos/${owner}/${repo}/contents/${encodePath(sPath)}`, true);
                 inspectedSkills.push(analyzeSkillMarkdown(sPath, rawMd));
               } catch { /* skip unreadable file */ }
             }
           }
 
-          // Inspect up to 3 helper scripts for security hygiene if Skill Repo
+          // Sample up to 3 helper scripts and run a heuristic pattern scan (this is not a security audit)
           const scriptWarnings = [];
+          let scriptsScanned = 0;
           if (isSkillRepo && helperScripts.length > 0) {
-            for (const scPath of helperScripts.slice(0, 3)) {
+            for (const scPath of sampleEvenly([...helperScripts].sort(), 3)) {
               try {
-                const rawScript = await ghFetch(`/repos/${owner}/${repo}/contents/${encodeURIComponent(scPath)}`, true);
+                const rawScript = await ghFetch(`/repos/${owner}/${repo}/contents/${encodePath(scPath)}`, true);
+                scriptsScanned++;
                 const riskyPatterns = [];
-                if (/\b(curl|wget)\b/.test(rawScript)) riskyPatterns.push('network fetch (curl/wget)');
-                if (/\beval\s*\(/.test(rawScript)) riskyPatterns.push('dynamic eval()');
+                if (/\b(curl|wget)\b[^\n|]*\|\s*(ba|z)?sh\b/.test(rawScript)) riskyPatterns.push('pipe-to-shell download');
+                if (/\b(eval|exec)\s*\(/.test(rawScript)) riskyPatterns.push('dynamic eval()/exec()');
+                if (/base64\s+(-d|--decode)|b64decode|\batob\s*\(/.test(rawScript)) riskyPatterns.push('base64 decoding');
+                if (/\brm\s+-rf?\b/.test(rawScript)) riskyPatterns.push('recursive delete (rm -rf)');
+                if (/\b(curl|wget)\b|requests\.(get|post|put)|urllib|\bfetch\s*\(|axios/.test(rawScript)) riskyPatterns.push('network access');
                 if (/os\.environ|process\.env/.test(rawScript)) riskyPatterns.push('env var access');
-                if (/subprocess\.|os\.system/.test(rawScript)) riskyPatterns.push('shell execution');
+                if (/subprocess\.|os\.system|os\.popen|child_process/.test(rawScript)) riskyPatterns.push('shell execution');
                 if (riskyPatterns.length > 0) {
                   scriptWarnings.push(`${scPath}: ${riskyPatterns.join(', ')}`);
                 }
@@ -816,18 +903,25 @@
             inspectedSkills,
             helperScripts,
             scriptWarnings,
+            scriptsScanned,
             packageInfo,
+            openIssues,
+            contributorsCapped,
+            treeFailed,
+            treeTruncated,
           });
 
           renderDashboard(auditResult);
         } catch (err) {
           el.loadingState.classList.add('hidden');
           if (err.status === 404) {
-            showBanner(`<strong>Repository Not Found (404):</strong> <code>${owner}/${repo}</code> does not exist or is private. If it's a private repo, add a GitHub PAT with <code>repo</code> scope above.`, 'error');
+            showBanner(`<strong>Repository Not Found (404):</strong> <code>${escapeHtml(owner)}/${escapeHtml(repo)}</code> does not exist or is private. For a private repo, add a fine-grained token that has read access to it.`, 'error');
+          } else if (err.status === 401) {
+            showBanner('<strong>Token rejected (401):</strong> GitHub did not accept the saved token. Click <strong>Token Active</strong> in the top-right bar, clear it, and add a fresh one.', 'warning');
           } else if (err.status === 403) {
             showBanner(`<strong>GitHub API Rate Limit Reached (403):</strong> Unauthenticated requests are capped at 60/hour. Click <strong>"Add GitHub Token"</strong> in the top-right bar to paste a free read-only PAT and unlock 5,000 requests/hour.`, 'warning');
           } else {
-            showBanner(`<strong>Audit Failed:</strong> ${err.message || 'Unexpected error communicating with GitHub API.'}`, 'error');
+            showBanner(`<strong>Audit Failed:</strong> ${escapeHtml(err.message || 'Unexpected error communicating with GitHub API.')}`, 'error');
           }
         } finally {
           el.analyzeBtn.disabled = false;
@@ -840,7 +934,8 @@
         const {
           repoData, releases, closedIssues, contributors,
           hasTests, hasEvals, hasCI, isSkillRepo,
-          skillFiles, inspectedSkills, helperScripts, scriptWarnings, packageInfo
+          skillFiles, inspectedSkills, helperScripts, scriptWarnings, scriptsScanned, packageInfo,
+          openIssues, contributorsCapped, treeFailed, treeTruncated
         } = ctx;
 
         const stars = repoData.stargazers_count || 0;
@@ -851,6 +946,12 @@
 
         const greenFlags = [];
         const redFlags = [];
+
+        if (treeFailed) {
+          redFlags.push('Could not load the file tree, so test, CI and skill detection may be incomplete.');
+        } else if (treeTruncated) {
+          redFlags.push('GitHub truncated the file tree for this large repository, so test, CI and skill detection may be incomplete.');
+        }
 
         // --- HYPE SCORE (0 - 100) ---
         // Measures raw star count + star velocity (viral spikes)
@@ -868,7 +969,7 @@
           p1 += 6;
         } else if (stars > 500) {
           p1 += 2;
-          redFlags.push(`Low fork-to-star ratio (${(forkRatio * 100).toFixed(1)}%) — high passive bookmarking compared to hands-on usage.`);
+          redFlags.push(`Low fork-to-star ratio (${(forkRatio * 100).toFixed(1)}%) - high passive bookmarking compared to hands-on usage.`);
         } else {
           p1 += 4;
         }
@@ -878,10 +979,10 @@
           greenFlags.push(`Verified ${packageInfo.dependentsCount.toLocaleString()} public dependent packages on deps.dev (${packageInfo.ecosystem}: ${packageInfo.name}).`);
         } else if (packageInfo.ecosystem) {
           p1 += 7;
-          greenFlags.push(`Published package manifest detected (${packageInfo.ecosystem}: ${packageInfo.name}).`);
+          greenFlags.push(`Package manifest detected (${packageInfo.ecosystem}: ${packageInfo.name}), but deps.dev returned no dependents data.`);
         } else if (isSkillRepo && forks >= 25) {
           p1 += Math.min(13, Math.round(Math.log10(forks + 1) * 5));
-          greenFlags.push(`Skill repo has ${forks.toLocaleString()} forks — strong signal that developers are cloning and adapting these skills.`);
+          greenFlags.push(`Skill repo has ${forks.toLocaleString()} forks - strong signal that developers are cloning and adapting these skills.`);
         } else {
           p1 += Math.min(8, Math.round(Math.log10(forks + 1) * 3));
           if (!isSkillRepo && stars > 1000) {
@@ -894,14 +995,14 @@
         let p2 = 0;
         if (daysSincePush <= 14) {
           p2 += 10;
-          greenFlags.push(`Actively maintained — last code push was ${daysSincePush === 0 ? 'today' : daysSincePush + ' days ago'}.`);
+          greenFlags.push(`Actively maintained - last code push was ${daysSincePush === 0 ? 'today' : daysSincePush + ' days ago'}.`);
         } else if (daysSincePush <= 60) {
           p2 += 7;
         } else if (daysSincePush <= 180) {
           p2 += 3;
-          redFlags.push(`Slowing down — no commits pushed in ${daysSincePush} days.`);
+          redFlags.push(`Slowing down - no commits pushed in ${daysSincePush} days.`);
         } else {
-          redFlags.push(`Stale repository — untouched for ${daysSincePush} days (${Math.round(daysSincePush / 30)} months).`);
+          redFlags.push(`Stale repository - untouched for ${daysSincePush} days (${Math.round(daysSincePush / 30)} months).`);
         }
 
         // Release cadence
@@ -911,7 +1012,7 @@
           p2 += relDays <= 90 ? 8 : 4;
           greenFlags.push(`Ships versioned releases (latest: ${latestRelease.tag_name}, ${relDays}d ago).`);
         } else {
-          redFlags.push('No tagged GitHub Releases found — consumers must track raw branch commits.');
+          redFlags.push('No tagged GitHub Releases found - consumers must track raw branch commits.');
         }
 
         // Closed issues turnaround
@@ -924,17 +1025,23 @@
           medianCloseDays = durations[Math.floor(durations.length / 2)];
           if (medianCloseDays <= 14) {
             p2 += 7;
-            greenFlags.push(`Fast issue resolution — median close time on recent issues is ${medianCloseDays.toFixed(1)} days.`);
+            greenFlags.push(`Fast issue resolution - median close time on recent issues is ${medianCloseDays.toFixed(1)} days.`);
           } else if (medianCloseDays <= 45) {
             p2 += 4;
           } else {
             p2 += 2;
-            redFlags.push(`Slow issue triage — recent closed issues took a median of ${Math.round(medianCloseDays)} days.`);
+            redFlags.push(`Slow issue triage - recent closed issues took a median of ${Math.round(medianCloseDays)} days.`);
           }
         } else if (repoData.open_issues_count === 0 && stars > 300) {
-          redFlags.push('Zero open or closed issues despite high star count — often indicates nobody has actually run the code yet.');
+          redFlags.push('Zero open or closed issues despite high star count - often indicates nobody has actually run the code yet.');
         } else {
           p2 += 3;
+        }
+        // Oldest open issues: a fast median close time only covers issues that were already closed
+        const realOpenIssues = openIssues.filter(i => !i.pull_request);
+        const oldestOpenAgeDays = realOpenIssues.length > 0 ? Math.max(...realOpenIssues.map(i => daysAgo(i.created_at))) : null;
+        if (oldestOpenAgeDays !== null && oldestOpenAgeDays > 1095 && medianCloseDays !== null && medianCloseDays <= 14) {
+          redFlags.push(`Backlog age: the oldest open issue is ${(oldestOpenAgeDays / 365).toFixed(1)} years old, so the fast median close time may only reflect quick wins.`);
         }
         p2 = Math.min(25, p2);
 
@@ -946,7 +1053,7 @@
           topContributorPct = totalCommits > 0 ? Math.round((contributors[0].contributions / totalCommits) * 100) : 100;
           if (contributors.length >= 5 && topContributorPct < 70) {
             p3 += 11;
-            greenFlags.push(`Healthy contributor breadth (${contributors.length}+ active contributors; top author accounts for ${topContributorPct}% of commits).`);
+            greenFlags.push(`Healthy contributor breadth (${contributors.length}${contributorsCapped ? '+' : ''} human contributors in the top 10; the top author holds ${topContributorPct}% of those commits).`);
           } else if (contributors.length >= 2) {
             p3 += 7;
           } else {
@@ -987,17 +1094,28 @@
             if (bloated.length > 0) {
               redFlags.push(`Context bloat warning: ${bloated[0].path} is ${bloated[0].lineCount} lines (~${bloated[0].estTokens} tokens) without splitting into references/.`);
             } else {
-              greenFlags.push(`Token-efficient instructions (inspected SKILL.md files average ${Math.round(inspectedSkills.reduce((a, s) => a + s.estTokens, 0) / inspectedSkills.length)} tokens).`);
+              greenFlags.push(`Token-efficient instructions (sampled SKILL.md bodies average ${Math.round(inspectedSkills.reduce((a, s) => a + s.bodyTokens, 0) / inspectedSkills.length)} tokens).`);
             }
+          }
+
+          if (inspectedSkills.length > 0) {
+            const badNames = inspectedSkills.filter(s => s.hasFrontmatter && !s.nameValid);
+            if (badNames.length > 0) redFlags.push(`Skill name format: ${badNames[0].path} has a missing or invalid name (expected lowercase letters, digits and hyphens, 64 characters or fewer).`);
+            const longDesc = inspectedSkills.filter(s => s.descriptionTooLong);
+            if (longDesc.length > 0) redFlags.push(`Skill description is over the 1,024 character limit in ${longDesc[0].path}.`);
+            const mismatched = inspectedSkills.filter(s => !s.nameMatchesFolder);
+            if (mismatched.length > 0) redFlags.push(`Skill name does not match its folder name in ${mismatched[0].path}.`);
+            const declared = inspectedSkills.filter(s => s.declaresAllowedTools).length;
+            if (declared > 0) greenFlags.push(`${declared} of ${inspectedSkills.length} sampled skill(s) declare allowed-tools, which limits what the skill can do.`);
           }
 
           if (scriptWarnings.length === 0) {
             p4 += 5;
-            if (helperScripts.length > 0) {
-              greenFlags.push(`Scanned ${helperScripts.length} helper script(s) — no obvious network exfiltration or eval() red flags.`);
+            if (scriptsScanned > 0) {
+              greenFlags.push(`Heuristic scan of ${scriptsScanned} of ${helperScripts.length} bundled script(s) found no red-flag patterns (this is not a security audit).`);
             }
           } else {
-            redFlags.push(`Manual security review advised on bundled scripts (${scriptWarnings[0]}).`);
+            redFlags.push(`Heuristic scan flagged patterns worth a manual look: ${scriptWarnings[0]}.`);
           }
         } else {
           // Standard repo hygiene
@@ -1016,7 +1134,8 @@
         // Determine Verdict Classification
         let verdict = 'Balanced Project';
         let verdictTone = 'blue';
-        if (repoData.archived || daysSincePush > 240) {
+        const releasedWithinYear = latestRelease && daysAgo(latestRelease.published_at) <= 365;
+        if (repoData.archived || (daysSincePush > 240 && !releasedWithinYear)) {
           verdict = 'Archived / Stale';
           verdictTone = 'red';
         } else if (isSkillRepo && substanceScore >= 72) {
@@ -1056,6 +1175,9 @@
           inspectedSkills,
           helperScripts,
           scriptWarnings,
+          scriptsScanned,
+          contributorsCapped,
+          oldestOpenAgeDays,
           scores: { substanceScore, hypeScore, p1, p2, p3, p4 },
           verdict,
           verdictTone,
@@ -1130,13 +1252,13 @@
           ? `${res.latestRelease.tag_name} (${daysAgo(res.latestRelease.published_at)}d ago)`
           : 'No releases';
         document.getElementById('mIssueTurnaround').textContent = res.medianCloseDays !== null
-          ? `~${res.medianCloseDays.toFixed(1)} days median`
+          ? `~${res.medianCloseDays.toFixed(1)}d median close${res.oldestOpenAgeDays !== null ? `, oldest open ${res.oldestOpenAgeDays}d` : ''}`
           : `${repoData.open_issues_count} open / 0 recent closed`;
 
         // Pillar 3: Contributors & CI
         document.getElementById('pillar3Score').textContent = `${scores.p3}/25`;
         document.getElementById('mBusFactor').textContent = res.contributors.length > 0
-          ? `${res.topContributorPct}% top author (${res.contributors.length}${res.contributors.length === 10 ? '+' : ''} authors)`
+          ? `${res.topContributorPct}% top author (${res.contributors.length}${res.contributorsCapped ? '+' : ''} human authors)`
           : 'Unknown';
         document.getElementById('mTestsDetected').textContent = res.hasEvals
           ? 'Yes (evals/ + tests)'
@@ -1150,16 +1272,16 @@
           document.getElementById('p4Row1Label').textContent = 'Skill Manifests Found';
           document.getElementById('p4Row1Val').textContent = `${res.skillFiles.length} file(s)`;
 
-          const avgTokens = res.inspectedSkills.length > 0
-            ? Math.round(res.inspectedSkills.reduce((a, s) => a + s.estTokens, 0) / res.inspectedSkills.length)
-            : 0;
-          document.getElementById('p4Row2Label').textContent = 'Avg Load Cost';
-          document.getElementById('p4Row2Val').textContent = avgTokens > 0 ? `~${avgTokens} tokens/skill` : 'N/A';
+          const nSk = res.inspectedSkills.length;
+          const avgDesc = nSk > 0 ? Math.round(res.inspectedSkills.reduce((a, s) => a + s.descTokens, 0) / nSk) : 0;
+          const avgBody = nSk > 0 ? Math.round(res.inspectedSkills.reduce((a, s) => a + s.bodyTokens, 0) / nSk) : 0;
+          document.getElementById('p4Row2Label').textContent = 'Avg Tokens (always / on trigger)';
+          document.getElementById('p4Row2Val').textContent = nSk > 0 ? `~${avgDesc} / ~${avgBody}` : 'N/A';
 
           document.getElementById('p4Row3Label').textContent = 'Bundled Script Scan';
           document.getElementById('p4Row3Val').textContent = res.helperScripts.length === 0
-            ? 'Pure Markdown (Safe)'
-            : res.scriptWarnings.length === 0 ? `${res.helperScripts.length} scripts (Clean)` : `${res.scriptWarnings.length} warning(s)`;
+            ? 'No bundled scripts'
+            : res.scriptWarnings.length === 0 ? `${res.scriptsScanned}/${res.helperScripts.length} sampled, clean` : `${res.scriptWarnings.length} of ${res.scriptsScanned} sampled flagged`;
         } else {
           document.getElementById('pillar4Title').textContent = '4. Codebase & Docs Hygiene';
           document.getElementById('p4Row1Label').textContent = 'License Status';
@@ -1175,7 +1297,7 @@
         const skillGrid = document.getElementById('skillCardsGrid');
         if (res.isSkillRepo && res.inspectedSkills.length > 0) {
           skillSection.classList.remove('hidden');
-          document.getElementById('skillCountSummary').textContent = `Showing ${res.inspectedSkills.length} of ${res.skillFiles.length} manifest(s)`;
+          document.getElementById('skillCountSummary').textContent = `Sampled ${res.inspectedSkills.length} of ${res.skillFiles.length} SKILL.md file(s)`;
           skillGrid.innerHTML = res.inspectedSkills.map(s => `
             <div class="p-4 rounded-xl bg-canvas border border-borderSubtle space-y-2.5">
               <div class="flex items-start justify-between gap-2">
@@ -1189,12 +1311,16 @@
               </p>
               <div class="pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono">
                 <span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle ${s.isConcise ? 'text-emerald-400' : 'text-amber-400'}">
-                  ${s.lineCount} lines (~${s.estTokens} tok)
+                  ${s.lineCount} lines (~${s.bodyTokens} body tok)
                 </span>
                 <span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle ${s.hasTriggerDesc ? 'text-emerald-400' : 'text-red-400'}">
                   ${s.hasTriggerDesc ? 'YAML Triggers OK' : 'Weak Frontmatter'}
                 </span>
+                <span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle text-gray-300" title="Name and description are loaded into context for every conversation">~${s.descTokens} tok always loaded</span>
                 ${s.referencesSubfiles ? '<span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle text-blue-400">Progressive Disclosure</span>' : ''}
+                ${!s.nameValid ? '<span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle text-red-400">Bad name</span>' : ''}
+                ${s.descriptionTooLong ? '<span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle text-red-400">Description over 1,024</span>' : ''}
+                ${s.declaresAllowedTools ? '<span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle text-blue-400">allowed-tools</span>' : ''}
               </div>
             </div>
           `).join('');
