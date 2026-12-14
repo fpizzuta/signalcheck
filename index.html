@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignalCheck — GitHub Repo & Claude Skill Auditor</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#0d1117',
+            surface: '#161b22',
+            surfaceHover: '#1f242c',
+            borderSubtle: '#30363d',
+            accentBlue: '#58a6ff',
+            accentGreen: '#3fb950',
+            accentAmber: '#d29922',
+            accentRed: '#f85149',
+            accentPurple: '#a371f7',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0d1117;
+      color: #c9d1d9;
+      font-family: 'Inter', sans-serif;
+    }
+    .glass-card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 0.75rem;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+    }
+    .progress-ring-circle {
+      transition: stroke-dashoffset 0.75s cubic-bezier(0.4, 0, 0.2, 1);
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    /* Custom scrollbar for dark mode */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1117;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #30363d;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #484f58;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-blue-500/30 selection:text-blue-200">
+
+  <!-- Top Navigation & Rate Limit Bar -->
+  <header class="border-b border-borderSubtle bg-surface/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-500/20 to-blue-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">SignalCheck</h1>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/30">Beyond Stars</span>
+          </div>
+          <p class="text-xs text-gray-400 hidden sm:block">Real-world adoption, maintenance health & Claude Skill auditor</p>
+        </div>
+      </div>
+
+      <!-- Rate Limit & Token Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div id="rateLimitBadge" class="flex items-center gap-1.5 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-canvas border border-borderSubtle text-gray-300" title="GitHub API requests remaining this hour">
+          <span id="rateLimitDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span>API: <strong id="rateLimitCount" class="text-white">--</strong>/hr</span>
+        </div>
+        <button id="togglePatBtn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-canvas hover:bg-surfaceHover border border-borderSubtle text-gray-300 hover:text-white transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+          </svg>
+          <span id="patBtnText">Add GitHub Token</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible PAT Drawer -->
+    <div id="patDrawer" class="hidden border-t border-borderSubtle bg-canvas/95">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div class="text-xs text-gray-400 max-w-xl">
+          <strong class="text-gray-200">Why add a token?</strong> Unauthenticated browsers get 60 GitHub API calls/hr (~8 audits). A read-only Personal Access Token (no scopes needed for public repos) raises your limit to <span class="text-emerald-400 font-mono">5,000/hr</span>. Stored strictly in your browser's <code class="text-gray-300">localStorage</code>.
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <input id="patInput" type="password" placeholder="ghp_... or github_pat_..." class="w-full sm:w-64 px-3 py-1.5 text-xs font-mono rounded-lg bg-surface border border-borderSubtle text-white focus:outline-none focus:border-blue-500" />
+          <button id="savePatBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition whitespace-nowrap">Save</button>
+          <button id="clearPatBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-surface hover:bg-red-950/50 border border-borderSubtle text-gray-400 hover:text-red-400 transition">Clear</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- Search & Quick Presets Card -->
+    <section class="glass-card p-5 sm:p-6">
+      <form id="auditForm" class="flex flex-col sm:flex-row gap-3">
+        <div class="relative flex-1">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-500">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+            </svg>
+          </div>
+          <input
+            id="repoInput"
+            type="text"
+            required
+            placeholder="Paste GitHub URL or owner/repo (e.g., https://github.com/fastapi/fastapi or anthropics/skills)"
+            class="w-full pl-11 pr-4 py-3 rounded-xl bg-canvas border border-borderSubtle text-white placeholder-gray-500 font-mono text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+          />
+        </div>
+        <button
+          id="analyzeBtn"
+          type="submit"
+          class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-blue-900/20 whitespace-nowrap"
+        >
+          <span>Audit Repository</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+        </button>
+      </form>
+
+      <!-- Quick Sample Repos -->
+      <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-gray-400 font-medium mr-1">Try sample:</span>
+        <button type="button" data-sample="fastapi/fastapi" class="sample-btn px-2.5 py-1 rounded-lg bg-canvas hover:bg-surfaceHover border border-borderSubtle text-gray-300 hover:text-white font-mono transition">
+          fastapi/fastapi <span class="text-emerald-400 ml-1">Library</span>
+        </button>
+        <button type="button" data-sample="anthropics/skills" class="sample-btn px-2.5 py-1 rounded-lg bg-canvas hover:bg-surfaceHover border border-borderSubtle text-gray-300 hover:text-white font-mono transition">
+          anthropics/skills <span class="text-purple-400 ml-1">Claude Skills</span>
+        </button>
+        <button type="button" data-sample="obra/superpowers" class="sample-btn px-2.5 py-1 rounded-lg bg-canvas hover:bg-surfaceHover border border-borderSubtle text-gray-300 hover:text-white font-mono transition">
+          obra/superpowers <span class="text-purple-400 ml-1">Agent Skills</span>
+        </button>
+        <button type="button" data-sample="expressjs/express" class="sample-btn px-2.5 py-1 rounded-lg bg-canvas hover:bg-surfaceHover border border-borderSubtle text-gray-300 hover:text-white font-mono transition">
+          expressjs/express <span class="text-blue-400 ml-1">Workhorse</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Status / Error Message Box (Never uses alert()) -->
+    <div id="statusBanner" class="hidden rounded-xl p-4 border text-sm"></div>
+
+    <!-- Loading Skeleton -->
+    <div id="loadingState" class="hidden glass-card p-8 text-center space-y-4">
+      <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 animate-spin">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+      </div>
+      <div>
+        <h3 id="loadingStepText" class="text-base font-semibold text-white">Fetching repository metadata & commit history...</h3>
+        <p class="text-xs text-gray-400 mt-1">Inspecting releases, issue responsiveness, file tree, and SKILL.md manifests</p>
+      </div>
+    </div>
+
+    <!-- Empty Initial State -->
+    <section id="emptyState" class="glass-card p-8 sm:p-12 text-center space-y-4">
+      <div class="mx-auto w-14 h-14 rounded-2xl bg-surfaceHover border border-borderSubtle flex items-center justify-center text-gray-400">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+      </div>
+      <div class="max-w-lg mx-auto space-y-2">
+        <h2 class="text-lg font-semibold text-white">Stop trusting vanity star counts</h2>
+        <p class="text-sm text-gray-400 leading-relaxed">
+          Enter any GitHub repository above to measure <span class="text-gray-200">real adoption signals</span>, <span class="text-gray-200">maintainer responsiveness</span>, <span class="text-gray-200">bus factor</span>, and—for AI agent repos—<span class="text-purple-400">SKILL.md token bloat, frontmatter quality & script safety</span>.
+        </p>
+      </div>
+    </section>
+
+    <!-- Results Dashboard -->
+    <div id="resultsContainer" class="hidden space-y-6">
+
+      <!-- Repo Header & Verdict Card -->
+      <section class="glass-card p-5 sm:p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <!-- Left: Repo Identity -->
+          <div class="space-y-2.5 flex-1">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <a id="repoTitleLink" href="#" target="_blank" rel="noopener noreferrer" class="text-xl sm:text-2xl font-bold text-white hover:text-blue-400 transition font-mono break-all">
+                owner/repo
+              </a>
+              <span id="repoTypeBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                Standard Repo
+              </span>
+              <span id="verdictBadge" class="text-xs font-bold px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                Battle-Tested Workhorse
+              </span>
+            </div>
+            <p id="repoDescription" class="text-sm text-gray-300 max-w-3xl leading-relaxed">
+              Repository description goes here.
+            </p>
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs text-gray-400 font-mono">
+              <span class="flex items-center gap-1.5" title="GitHub Stars (Vanity Metric)">
+                <svg class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+                <strong id="statStars" class="text-white">0</strong> stars
+              </span>
+              <span class="flex items-center gap-1.5" title="Forks">
+                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"/></svg>
+                <strong id="statForks" class="text-white">0</strong> forks
+              </span>
+              <span id="statLang" class="px-2 py-0.5 rounded bg-canvas border border-borderSubtle text-gray-300">Language</span>
+              <span id="statLicense" class="px-2 py-0.5 rounded bg-canvas border border-borderSubtle text-gray-300">License</span>
+              <span id="statAge">Created --</span>
+            </div>
+          </div>
+
+          <!-- Right: Dual Score Gauges (Substance vs Hype) -->
+          <div class="flex items-center justify-around sm:justify-end gap-6 pt-4 lg:pt-0 border-t lg:border-t-0 border-borderSubtle">
+            <!-- Substance Score Ring -->
+            <div class="flex flex-col items-center">
+              <div class="relative w-24 h-24 flex items-center justify-center">
+                <svg class="w-24 h-24" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="40" stroke="#21262d" stroke-width="9" fill="none" />
+                  <circle id="substanceRing" class="progress-ring-circle" cx="50" cy="50" r="40" stroke="#3fb950" stroke-width="9" stroke-linecap="round" fill="none" stroke-dasharray="251.2" stroke-dashoffset="251.2" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="substanceScoreNum" class="text-2xl font-bold text-white font-mono">0</span>
+                  <span class="text-[10px] uppercase tracking-wider text-gray-400">/ 100</span>
+                </div>
+              </div>
+              <span class="mt-1.5 text-xs font-semibold text-emerald-400">Substance Score</span>
+              <span class="text-[11px] text-gray-500">Engineering & Usage</span>
+            </div>
+
+            <!-- Hype Score Ring -->
+            <div class="flex flex-col items-center">
+              <div class="relative w-24 h-24 flex items-center justify-center">
+                <svg class="w-24 h-24" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="40" stroke="#21262d" stroke-width="9" fill="none" />
+                  <circle id="hypeRing" class="progress-ring-circle" cx="50" cy="50" r="40" stroke="#a371f7" stroke-width="9" stroke-linecap="round" fill="none" stroke-dasharray="251.2" stroke-dashoffset="251.2" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="hypeScoreNum" class="text-2xl font-bold text-white font-mono">0</span>
+                  <span class="text-[10px] uppercase tracking-wider text-gray-400">/ 100</span>
+                </div>
+              </div>
+              <span class="mt-1.5 text-xs font-semibold text-purple-400">Hype Index</span>
+              <span class="text-[11px] text-gray-500">Star Velocity & Reach</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4-Pillar Metrics Grid -->
+      <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+        <!-- Pillar 1: Adoption & Ecosystem Proof -->
+        <div class="glass-card p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-400"></span>
+              <h3 class="text-sm font-semibold text-white">1. Real Adoption & Ecosystem</h3>
+            </div>
+            <span id="pillar1Score" class="text-xs font-mono px-2 py-0.5 rounded bg-canvas border border-borderSubtle text-blue-300">--/25</span>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span class="text-gray-400">Fork-to-Star Ratio</span>
+              <span id="mForkRatio" class="font-mono text-gray-200">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span class="text-gray-400">Detected Package / Registry</span>
+              <span id="mPackageInfo" class="font-mono text-gray-200 text-right">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5">
+              <span class="text-gray-400">External Adoption Link</span>
+              <a id="mExternalUsageLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono text-blue-400 hover:underline flex items-center gap-1">
+                <span>Inspect Dependents</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pillar 2: Maintenance & Survival -->
+        <div class="glass-card p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+              <h3 class="text-sm font-semibold text-white">2. Maintenance & Survival</h3>
+            </div>
+            <span id="pillar2Score" class="text-xs font-mono px-2 py-0.5 rounded bg-canvas border border-borderSubtle text-emerald-300">--/25</span>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span class="text-gray-400">Last Code Push</span>
+              <span id="mLastPush" class="font-mono text-gray-200">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span class="text-gray-400">Latest Release Tag</span>
+              <span id="mLatestRelease" class="font-mono text-gray-200">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5">
+              <span class="text-gray-400">Recent Issue Turnaround</span>
+              <span id="mIssueTurnaround" class="font-mono text-gray-200">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pillar 3: Contributors, Bus Factor & CI -->
+        <div class="glass-card p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <h3 class="text-sm font-semibold text-white">3. Contributors & Engineering</h3>
+            </div>
+            <span id="pillar3Score" class="text-xs font-mono px-2 py-0.5 rounded bg-canvas border border-borderSubtle text-amber-300">--/25</span>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span class="text-gray-400">Top Contributor Share (Bus Factor)</span>
+              <span id="mBusFactor" class="font-mono text-gray-200">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span class="text-gray-400">Automated Tests / Evals</span>
+              <span id="mTestsDetected" class="font-mono text-gray-200">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5">
+              <span class="text-gray-400">CI/CD Workflows</span>
+              <span id="mCiDetected" class="font-mono text-gray-200">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pillar 4: Dynamic (Claude Skill Audit OR Codebase Structure) -->
+        <div class="glass-card p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span id="pillar4Dot" class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+              <h3 id="pillar4Title" class="text-sm font-semibold text-white">4. Codebase & Docs Hygiene</h3>
+            </div>
+            <span id="pillar4Score" class="text-xs font-mono px-2 py-0.5 rounded bg-canvas border border-borderSubtle text-purple-300">--/25</span>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span id="p4Row1Label" class="text-gray-400">Skill / Rule Manifests</span>
+              <span id="p4Row1Val" class="font-mono text-gray-200">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5 border-b border-borderSubtle/60">
+              <span id="p4Row2Label" class="text-gray-400">Token Efficiency / Structure</span>
+              <span id="p4Row2Val" class="font-mono text-gray-200">--</span>
+            </div>
+            <div class="flex justify-between items-center py-1.5">
+              <span id="p4Row3Label" class="text-gray-400">Script / Security Hygiene</span>
+              <span id="p4Row3Val" class="font-mono text-gray-200">--</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Claude Skill Deep Inspection Panel (Visible when SKILL.md / CLAUDE.md found) -->
+      <section id="skillAuditSection" class="hidden glass-card p-5 sm:p-6 space-y-4 border-purple-500/40">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borderSubtle pb-3">
+          <div class="flex items-center gap-2.5">
+            <span class="px-2 py-0.5 text-xs font-mono font-semibold rounded bg-purple-500/20 text-purple-300 border border-purple-500/40">SKILL.md AUDIT</span>
+            <h3 class="text-base font-semibold text-white">Agent Instruction & Prompt Quality Inspection</h3>
+          </div>
+          <span id="skillCountSummary" class="text-xs font-mono text-gray-400">0 files inspected</span>
+        </div>
+        <div id="skillCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </section>
+
+      <!-- Red Flags & Green Flags Diagnostic + Markdown Export -->
+      <section class="glass-card p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-borderSubtle pb-4">
+          <div>
+            <h3 class="text-base font-semibold text-white">Diagnostic Signals</h3>
+            <p class="text-xs text-gray-400">Concrete evidence behind the Substance vs. Hype verdict</p>
+          </div>
+          <button id="copyReportBtn" type="button" class="px-3.5 py-2 rounded-lg bg-canvas hover:bg-surfaceHover border border-borderSubtle text-xs font-medium text-gray-200 hover:text-white transition flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+            </svg>
+            <span id="copyReportText">Copy Markdown Report</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Green Flags -->
+          <div class="space-y-2.5">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+              Positive Substance Signals
+            </h4>
+            <ul id="greenFlagsList" class="space-y-2 text-xs text-gray-300"></ul>
+          </div>
+
+          <!-- Red / Caution Flags -->
+          <div class="space-y-2.5">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+              Hype Warnings & Risk Factors
+            </h4>
+            <ul id="redFlagsList" class="space-y-2 text-xs text-gray-300"></ul>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-borderSubtle py-5 text-center text-xs text-gray-500">
+    <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>100% client-side static web app — runs directly via GitHub REST API & deps.dev</span>
+      <span class="font-mono text-gray-400">Built to judge repositories by engineering reality, not star counts</span>
+    </div>
+  </footer>
+
+  <!-- Application Logic -->
+  <script>
+    (() => {
+      // State & DOM References
+      const state = {
+        pat: localStorage.getItem('signalcheck_gh_pat') || '',
+        lastMarkdownReport: '',
+      };
+
+      const el = {
+        form: document.getElementById('auditForm'),
+        repoInput: document.getElementById('repoInput'),
+        analyzeBtn: document.getElementById('analyzeBtn'),
+        togglePatBtn: document.getElementById('togglePatBtn'),
+        patBtnText: document.getElementById('patBtnText'),
+        patDrawer: document.getElementById('patDrawer'),
+        patInput: document.getElementById('patInput'),
+        savePatBtn: document.getElementById('savePatBtn'),
+        clearPatBtn: document.getElementById('clearPatBtn'),
+        rateLimitCount: document.getElementById('rateLimitCount'),
+        rateLimitDot: document.getElementById('rateLimitDot'),
+        statusBanner: document.getElementById('statusBanner'),
+        loadingState: document.getElementById('loadingState'),
+        loadingStepText: document.getElementById('loadingStepText'),
+        emptyState: document.getElementById('emptyState'),
+        resultsContainer: document.getElementById('resultsContainer'),
+        copyReportBtn: document.getElementById('copyReportBtn'),
+        copyReportText: document.getElementById('copyReportText'),
+      };
+
+      // Initialize PAT UI state
+      function syncPatUI() {
+        if (state.pat) {
+          el.patInput.value = state.pat;
+          el.patBtnText.textContent = 'Token Active (5k/hr)';
+          el.togglePatBtn.classList.add('border-emerald-500/40', 'text-emerald-300');
+        } else {
+          el.patInput.value = '';
+          el.patBtnText.textContent = 'Add GitHub Token';
+          el.togglePatBtn.classList.remove('border-emerald-500/40', 'text-emerald-300');
+        }
+      }
+      syncPatUI();
+
+      // PAT Drawer Toggle & Save/Clear Handlers
+      el.togglePatBtn.addEventListener('click', () => {
+        el.patDrawer.classList.toggle('hidden');
+      });
+
+      el.savePatBtn.addEventListener('click', () => {
+        const val = el.patInput.value.trim();
+        if (!val) {
+          showBanner('Please enter a valid GitHub Personal Access Token before saving.', 'warning');
+          return;
+        }
+        state.pat = val;
+        localStorage.setItem('signalcheck_gh_pat', val);
+        syncPatUI();
+        el.patDrawer.classList.add('hidden');
+        showBanner('GitHub token saved to localStorage. Rate limit increased to 5,000 requests/hour.', 'success');
+      });
+
+      el.clearPatBtn.addEventListener('click', () => {
+        state.pat = '';
+        localStorage.removeItem('signalcheck_gh_pat');
+        syncPatUI();
+        showBanner('GitHub token removed from browser storage.', 'info');
+      });
+
+      // Sample Buttons
+      document.querySelectorAll('.sample-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sample = btn.getAttribute('data-sample');
+          el.repoInput.value = sample;
+          runAudit(sample);
+        });
+      });
+
+      // Form Submit
+      el.form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        runAudit(el.repoInput.value);
+      });
+
+      // Copy Markdown Report (Uses execCommand fallback for iframe compatibility)
+      el.copyReportBtn.addEventListener('click', () => {
+        if (!state.lastMarkdownReport) return;
+        const textarea = document.createElement('textarea');
+        textarea.value = state.lastMarkdownReport;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          el.copyReportText.textContent = 'Copied to Clipboard!';
+          setTimeout(() => {
+            el.copyReportText.textContent = 'Copy Markdown Report';
+          }, 2200);
+        } catch (err) {
+          showBanner('Unable to copy automatically. Please check browser permissions.', 'warning');
+        }
+        document.body.removeChild(textarea);
+      });
+
+      // Parse GitHub URL or owner/repo string
+      function parseRepoInput(raw) {
+        const cleaned = raw.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+        // Match full URL or shorthand owner/repo
+        const urlMatch = cleaned.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/([^\/\s]+)\/([^\/\s]+)/i);
+        if (urlMatch) {
+          return { owner: urlMatch[1], repo: urlMatch[2] };
+        }
+        const shortMatch = cleaned.match(/^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$/);
+        if (shortMatch) {
+          return { owner: shortMatch[1], repo: shortMatch[2] };
+        }
+        return null;
+      }
+
+      // GitHub API Fetch Wrapper with Rate Limit Header Tracking
+      async function ghFetch(endpoint, isRaw = false) {
+        const headers = {
+          'Accept': isRaw ? 'application/vnd.github.v3.raw' : 'application/vnd.github+json',
+        };
+        if (state.pat) {
+          headers['Authorization'] = `Bearer ${state.pat}`;
+        }
+
+        const response = await fetch(`https://api.github.com${endpoint}`, { headers });
+
+        // Update live rate limit indicator
+        const remaining = response.headers.get('X-RateLimit-Remaining');
+        if (remaining !== null) {
+          const remNum = parseInt(remaining, 10);
+          el.rateLimitCount.textContent = remNum;
+          el.rateLimitDot.className = `w-2 h-2 rounded-full ${
+            remNum > 20 ? 'bg-emerald-400' : remNum > 5 ? 'bg-amber-400' : 'bg-red-500'
+          }`;
+        }
+
+        if (!response.ok) {
+          const errorObj = new Error(`GitHub API Error (${response.status})`);
+          errorObj.status = response.status;
+          throw errorObj;
+        }
+
+        return isRaw ? response.text() : response.json();
+      }
+
+      // Query deps.dev API for real package dependents (best-effort, non-blocking)
+      async function fetchDepsDevInfo(system, packageName, version) {
+        try {
+          const cleanVersion = version ? version.replace(/^v/, '') : '';
+          const url = cleanVersion
+            ? `https://api.deps.dev/v3/systems/${system}/packages/${encodeURIComponent(packageName)}/versions/${encodeURIComponent(cleanVersion)}:dependents`
+            : `https://api.deps.dev/v3/systems/${system}/packages/${encodeURIComponent(packageName)}`;
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          return await res.json();
+        } catch {
+          return null;
+        }
+      }
+
+      // Format relative days
+      function daysAgo(dateStr) {
+        if (!dateStr) return Infinity;
+        const diffMs = Date.now() - new Date(dateStr).getTime();
+        return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+      }
+
+      function formatCompactNumber(num) {
+        if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+        if (num >= 1000) return (num / 1000).toFixed(1) + 'k';
+        return String(num);
+      }
+
+      // Show UI Banner
+      function showBanner(msg, type = 'error') {
+        el.statusBanner.classList.remove('hidden', 'bg-red-950/60', 'border-red-500/40', 'text-red-200', 'bg-amber-950/60', 'border-amber-500/40', 'text-amber-200', 'bg-emerald-950/60', 'border-emerald-500/40', 'text-emerald-200', 'bg-blue-950/60', 'border-blue-500/40', 'text-blue-200');
+        const styles = {
+          error: ['bg-red-950/60', 'border-red-500/40', 'text-red-200'],
+          warning: ['bg-amber-950/60', 'border-amber-500/40', 'text-amber-200'],
+          success: ['bg-emerald-950/60', 'border-emerald-500/40', 'text-emerald-200'],
+          info: ['bg-blue-950/60', 'border-blue-500/40', 'text-blue-200'],
+        };
+        el.statusBanner.classList.add(...(styles[type] || styles.error));
+        el.statusBanner.innerHTML = msg;
+      }
+
+      function hideBanner() {
+        el.statusBanner.classList.add('hidden');
+      }
+
+      // Inspect a SKILL.md or CLAUDE.md raw markdown string
+      function analyzeSkillMarkdown(path, content) {
+        const lines = content.split('\n');
+        const lineCount = lines.length;
+        const estTokens = Math.round(content.length / 4); // ~4 chars per token heuristic
+
+        // Check YAML frontmatter
+        let hasFrontmatter = false;
+        let hasName = false;
+        let hasTriggerDesc = false;
+        let descriptionPreview = '';
+
+        if (content.startsWith('---')) {
+          const endIdx = content.indexOf('\n---', 3);
+          if (endIdx !== -1) {
+            hasFrontmatter = true;
+            const fm = content.slice(3, endIdx);
+            hasName = /^name\s*:/m.test(fm);
+            const descMatch = fm.match(/^description\s*:\s*(.+)/m);
+            if (descMatch && descMatch[1].trim().length > 15) {
+              hasTriggerDesc = true;
+              descriptionPreview = descMatch[1].trim().replace(/^['"]|['"]$/g, '');
+            }
+          }
+        }
+
+        // Check progressive disclosure / conciseness
+        const isConcise = lineCount <= 500;
+        const referencesSubfiles = /(references\/|scripts\/|assets\/|examples\/)/i.test(content);
+
+        // Score this individual skill file (0 - 10)
+        let skillQuality = 0;
+        if (hasFrontmatter && hasName) skillQuality += 2;
+        if (hasTriggerDesc) skillQuality += 3;
+        if (isConcise) skillQuality += 3;
+        if (referencesSubfiles || lineCount < 250) skillQuality += 2;
+
+        return {
+          path,
+          lineCount,
+          estTokens,
+          hasFrontmatter,
+          hasName,
+          hasTriggerDesc,
+          descriptionPreview,
+          isConcise,
+          referencesSubfiles,
+          skillQuality,
+        };
+      }
+
+      // Main Audit Orchestrator
+      async function runAudit(rawInput) {
+        hideBanner();
+        const parsed = parseRepoInput(rawInput);
+        if (!parsed) {
+          showBanner('<strong>Invalid Repository Format:</strong> Please enter a valid GitHub URL (e.g., <code>https://github.com/fastapi/fastapi</code>) or <code>owner/repo</code> shorthand.', 'error');
+          return;
+        }
+
+        const { owner, repo } = parsed;
+        el.emptyState.classList.add('hidden');
+        el.resultsContainer.classList.add('hidden');
+        el.loadingState.classList.remove('hidden');
+        el.analyzeBtn.disabled = true;
+        el.analyzeBtn.classList.add('opacity-60', 'cursor-not-allowed');
+
+        try {
+          el.loadingStepText.textContent = `Fetching metadata for ${owner}/${repo}...`;
+          const repoData = await ghFetch(`/repos/${owner}/${repo}`);
+          const defaultBranch = repoData.default_branch || 'main';
+
+          el.loadingStepText.textContent = 'Analyzing releases, issue turnaround, contributors & file tree...';
+
+          // Fetch secondary signals in parallel
+          const [releasesRes, closedIssuesRes, contributorsRes, treeRes] = await Promise.allSettled([
+            ghFetch(`/repos/${owner}/${repo}/releases?per_page=10`),
+            ghFetch(`/repos/${owner}/${repo}/issues?state=closed&per_page=20`),
+            ghFetch(`/repos/${owner}/${repo}/contributors?per_page=10`),
+            ghFetch(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`),
+          ]);
+
+          const releases = releasesRes.status === 'fulfilled' ? releasesRes.value : [];
+          const closedIssues = closedIssuesRes.status === 'fulfilled' ? closedIssuesRes.value : [];
+          const contributors = contributorsRes.status === 'fulfilled' ? contributorsRes.value : [];
+          const treeData = treeRes.status === 'fulfilled' && treeRes.value?.tree ? treeRes.value.tree : [];
+
+          // Detect files in tree
+          const filePaths = treeData.filter(item => item.type === 'blob').map(item => item.path);
+          const hasTests = filePaths.some(p => /(^|\/)(tests?|__tests__|spec|evals?)(\/|$)/i.test(p));
+          const hasEvals = filePaths.some(p => /(^|\/)evals?(\/|$)/i.test(p));
+          const hasCI = filePaths.some(p => p.startsWith('.github/workflows/'));
+
+          // Detect Claude Skills / Agent Instruction files
+          const skillFiles = filePaths.filter(p => /(^|\/)(SKILL\.md|CLAUDE\.md)$/i.test(p));
+          const helperScripts = filePaths.filter(p => /\.(py|sh)$/i.test(p) && !p.includes('test'));
+          const isSkillRepo = skillFiles.length > 0 || filePaths.some(p => p.includes('.claude/'));
+
+          // Package registry detection (package.json or pyproject.toml)
+          let packageInfo = { ecosystem: null, name: null, dependentsCount: null };
+          const hasPackageJson = filePaths.includes('package.json');
+          const hasPyproject = filePaths.includes('pyproject.toml');
+
+          if (hasPackageJson) {
+            try {
+              const rawPkg = await ghFetch(`/repos/${owner}/${repo}/contents/package.json`, true);
+              const pkg = JSON.parse(rawPkg);
+              if (pkg.name && !pkg.private) {
+                packageInfo.ecosystem = 'npm';
+                packageInfo.name = pkg.name;
+                const latestVer = releases[0]?.tag_name || pkg.version;
+                const depsData = await fetchDepsDevInfo('npm', pkg.name, latestVer);
+                if (depsData && typeof depsData.dependentCount === 'number') {
+                  packageInfo.dependentsCount = depsData.dependentCount;
+                }
+              }
+            } catch { /* ignore private or malformed package.json */ }
+          } else if (hasPyproject) {
+            try {
+              const rawPy = await ghFetch(`/repos/${owner}/${repo}/contents/pyproject.toml`, true);
+              const nameMatch = rawPy.match(/name\s*=\s*["']([^"']+)["']/);
+              if (nameMatch) {
+                packageInfo.ecosystem = 'pypi';
+                packageInfo.name = nameMatch[1];
+                const latestVer = releases[0]?.tag_name;
+                const depsData = await fetchDepsDevInfo('pypi', nameMatch[1], latestVer);
+                if (depsData && typeof depsData.dependentCount === 'number') {
+                  packageInfo.dependentsCount = depsData.dependentCount;
+                }
+              }
+            } catch { /* ignore */ }
+          }
+
+          // Inspect up to 3 SKILL.md / CLAUDE.md files if present
+          const inspectedSkills = [];
+          if (skillFiles.length > 0) {
+            el.loadingStepText.textContent = `Inspecting ${Math.min(3, skillFiles.length)} SKILL.md / CLAUDE.md manifest(s)...`;
+            // Prioritize SKILL.md over CLAUDE.md
+            const sortedSkills = [...skillFiles].sort((a, b) => (a.endsWith('SKILL.md') ? -1 : 1));
+            for (const sPath of sortedSkills.slice(0, 3)) {
+              try {
+                const rawMd = await ghFetch(`/repos/${owner}/${repo}/contents/${encodeURIComponent(sPath)}`, true);
+                inspectedSkills.push(analyzeSkillMarkdown(sPath, rawMd));
+              } catch { /* skip unreadable file */ }
+            }
+          }
+
+          // Inspect up to 3 helper scripts for security hygiene if Skill Repo
+          const scriptWarnings = [];
+          if (isSkillRepo && helperScripts.length > 0) {
+            for (const scPath of helperScripts.slice(0, 3)) {
+              try {
+                const rawScript = await ghFetch(`/repos/${owner}/${repo}/contents/${encodeURIComponent(scPath)}`, true);
+                const riskyPatterns = [];
+                if (/\b(curl|wget)\b/.test(rawScript)) riskyPatterns.push('network fetch (curl/wget)');
+                if (/\beval\s*\(/.test(rawScript)) riskyPatterns.push('dynamic eval()');
+                if (/os\.environ|process\.env/.test(rawScript)) riskyPatterns.push('env var access');
+                if (/subprocess\.|os\.system/.test(rawScript)) riskyPatterns.push('shell execution');
+                if (riskyPatterns.length > 0) {
+                  scriptWarnings.push(`${scPath}: ${riskyPatterns.join(', ')}`);
+                }
+              } catch { /* skip */ }
+            }
+          }
+
+          // Compute Scores & Diagnostics
+          const auditResult = computeAuditScores({
+            repoData,
+            releases,
+            closedIssues,
+            contributors,
+            hasTests,
+            hasEvals,
+            hasCI,
+            isSkillRepo,
+            skillFiles,
+            inspectedSkills,
+            helperScripts,
+            scriptWarnings,
+            packageInfo,
+          });
+
+          renderDashboard(auditResult);
+        } catch (err) {
+          el.loadingState.classList.add('hidden');
+          if (err.status === 404) {
+            showBanner(`<strong>Repository Not Found (404):</strong> <code>${owner}/${repo}</code> does not exist or is private. If it's a private repo, add a GitHub PAT with <code>repo</code> scope above.`, 'error');
+          } else if (err.status === 403) {
+            showBanner(`<strong>GitHub API Rate Limit Reached (403):</strong> Unauthenticated requests are capped at 60/hour. Click <strong>"Add GitHub Token"</strong> in the top-right bar to paste a free read-only PAT and unlock 5,000 requests/hour.`, 'warning');
+          } else {
+            showBanner(`<strong>Audit Failed:</strong> ${err.message || 'Unexpected error communicating with GitHub API.'}`, 'error');
+          }
+        } finally {
+          el.analyzeBtn.disabled = false;
+          el.analyzeBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+        }
+      }
+
+      // Core Scoring Engine (Substance vs. Hype)
+      function computeAuditScores(ctx) {
+        const {
+          repoData, releases, closedIssues, contributors,
+          hasTests, hasEvals, hasCI, isSkillRepo,
+          skillFiles, inspectedSkills, helperScripts, scriptWarnings, packageInfo
+        } = ctx;
+
+        const stars = repoData.stargazers_count || 0;
+        const forks = repoData.forks_count || 0;
+        const ageDays = Math.max(1, daysAgo(repoData.created_at));
+        const daysSincePush = daysAgo(repoData.pushed_at);
+        const starsPerDay = stars / ageDays;
+
+        const greenFlags = [];
+        const redFlags = [];
+
+        // --- HYPE SCORE (0 - 100) ---
+        // Measures raw star count + star velocity (viral spikes)
+        const starMagnitude = Math.min(60, Math.log10(stars + 1) * 12);
+        const velocityScore = Math.min(40, starsPerDay * 2.5);
+        const hypeScore = Math.round(Math.min(100, starMagnitude + velocityScore));
+
+        // --- PILLAR 1: ADOPTION & ECOSYSTEM (0 - 25) ---
+        let p1 = 0;
+        const forkRatio = stars > 0 ? (forks / stars) : 0;
+        if (forkRatio >= 0.12) {
+          p1 += 10;
+          greenFlags.push(`Healthy fork-to-star ratio (${(forkRatio * 100).toFixed(1)}%), indicating active customization or contributions.`);
+        } else if (forkRatio >= 0.05) {
+          p1 += 6;
+        } else if (stars > 500) {
+          p1 += 2;
+          redFlags.push(`Low fork-to-star ratio (${(forkRatio * 100).toFixed(1)}%) — high passive bookmarking compared to hands-on usage.`);
+        } else {
+          p1 += 4;
+        }
+
+        if (packageInfo.dependentsCount !== null && packageInfo.dependentsCount > 0) {
+          p1 += Math.min(15, Math.round(Math.log10(packageInfo.dependentsCount + 1) * 4));
+          greenFlags.push(`Verified ${packageInfo.dependentsCount.toLocaleString()} public dependent packages on deps.dev (${packageInfo.ecosystem}: ${packageInfo.name}).`);
+        } else if (packageInfo.ecosystem) {
+          p1 += 7;
+          greenFlags.push(`Published package manifest detected (${packageInfo.ecosystem}: ${packageInfo.name}).`);
+        } else if (isSkillRepo && forks >= 25) {
+          p1 += Math.min(13, Math.round(Math.log10(forks + 1) * 5));
+          greenFlags.push(`Skill repo has ${forks.toLocaleString()} forks — strong signal that developers are cloning and adapting these skills.`);
+        } else {
+          p1 += Math.min(8, Math.round(Math.log10(forks + 1) * 3));
+          if (!isSkillRepo && stars > 1000) {
+            redFlags.push('No public npm/PyPI package dependents detected via deps.dev; verify production usage via GitHub Dependents.');
+          }
+        }
+        p1 = Math.min(25, p1);
+
+        // --- PILLAR 2: MAINTENANCE & SURVIVAL (0 - 25) ---
+        let p2 = 0;
+        if (daysSincePush <= 14) {
+          p2 += 10;
+          greenFlags.push(`Actively maintained — last code push was ${daysSincePush === 0 ? 'today' : daysSincePush + ' days ago'}.`);
+        } else if (daysSincePush <= 60) {
+          p2 += 7;
+        } else if (daysSincePush <= 180) {
+          p2 += 3;
+          redFlags.push(`Slowing down — no commits pushed in ${daysSincePush} days.`);
+        } else {
+          redFlags.push(`Stale repository — untouched for ${daysSincePush} days (${Math.round(daysSincePush / 30)} months).`);
+        }
+
+        // Release cadence
+        const latestRelease = releases[0];
+        if (latestRelease) {
+          const relDays = daysAgo(latestRelease.published_at);
+          p2 += relDays <= 90 ? 8 : 4;
+          greenFlags.push(`Ships versioned releases (latest: ${latestRelease.tag_name}, ${relDays}d ago).`);
+        } else {
+          redFlags.push('No tagged GitHub Releases found — consumers must track raw branch commits.');
+        }
+
+        // Closed issues turnaround
+        const realClosedIssues = closedIssues.filter(i => !i.pull_request);
+        let medianCloseDays = null;
+        if (realClosedIssues.length > 0) {
+          const durations = realClosedIssues
+            .map(i => (new Date(i.closed_at) - new Date(i.created_at)) / (1000 * 60 * 60 * 24))
+            .sort((a, b) => a - b);
+          medianCloseDays = durations[Math.floor(durations.length / 2)];
+          if (medianCloseDays <= 14) {
+            p2 += 7;
+            greenFlags.push(`Fast issue resolution — median close time on recent issues is ${medianCloseDays.toFixed(1)} days.`);
+          } else if (medianCloseDays <= 45) {
+            p2 += 4;
+          } else {
+            p2 += 2;
+            redFlags.push(`Slow issue triage — recent closed issues took a median of ${Math.round(medianCloseDays)} days.`);
+          }
+        } else if (repoData.open_issues_count === 0 && stars > 300) {
+          redFlags.push('Zero open or closed issues despite high star count — often indicates nobody has actually run the code yet.');
+        } else {
+          p2 += 3;
+        }
+        p2 = Math.min(25, p2);
+
+        // --- PILLAR 3: CONTRIBUTORS, BUS FACTOR & CI (0 - 25) ---
+        let p3 = 0;
+        let topContributorPct = 100;
+        if (Array.isArray(contributors) && contributors.length > 0) {
+          const totalCommits = contributors.reduce((acc, c) => acc + (c.contributions || 0), 0);
+          topContributorPct = totalCommits > 0 ? Math.round((contributors[0].contributions / totalCommits) * 100) : 100;
+          if (contributors.length >= 5 && topContributorPct < 70) {
+            p3 += 11;
+            greenFlags.push(`Healthy contributor breadth (${contributors.length}+ active contributors; top author accounts for ${topContributorPct}% of commits).`);
+          } else if (contributors.length >= 2) {
+            p3 += 7;
+          } else {
+            p3 += 3;
+            redFlags.push(`Single-maintainer bus factor (${topContributorPct}% of commits by one account).`);
+          }
+        }
+
+        if (hasTests) {
+          p3 += 8;
+          greenFlags.push(hasEvals ? 'Includes dedicated evals/benchmark suite for prompt/agent verification.' : 'Includes automated test directory (tests/ or spec/).');
+        } else {
+          redFlags.push(isSkillRepo ? 'No evals/ or tests/ directory found to verify skill trigger accuracy.' : 'No standard tests/ directory detected in the repository tree.');
+        }
+
+        if (hasCI) {
+          p3 += 6;
+          greenFlags.push('Automated GitHub Actions CI workflows configured.');
+        }
+        p3 = Math.min(25, p3);
+
+        // --- PILLAR 4: CLAUDE SKILL QUALITY OR CODEBASE HYGIENE (0 - 25) ---
+        let p4 = 0;
+        if (isSkillRepo) {
+          p4 += 6; // Detected valid skill structure
+          if (inspectedSkills.length > 0) {
+            const avgSkillScore = inspectedSkills.reduce((a, s) => a + s.skillQuality, 0) / inspectedSkills.length;
+            p4 += Math.round((avgSkillScore / 10) * 14);
+
+            const hasGoodFm = inspectedSkills.every(s => s.hasFrontmatter && s.hasTriggerDesc);
+            if (hasGoodFm) {
+              greenFlags.push('SKILL.md includes clean YAML frontmatter with explicit trigger descriptions.');
+            } else {
+              redFlags.push('One or more SKILL.md files lack YAML frontmatter or clear trigger conditions in description.');
+            }
+
+            const bloated = inspectedSkills.filter(s => !s.isConcise);
+            if (bloated.length > 0) {
+              redFlags.push(`Context bloat warning: ${bloated[0].path} is ${bloated[0].lineCount} lines (~${bloated[0].estTokens} tokens) without splitting into references/.`);
+            } else {
+              greenFlags.push(`Token-efficient instructions (inspected SKILL.md files average ${Math.round(inspectedSkills.reduce((a, s) => a + s.estTokens, 0) / inspectedSkills.length)} tokens).`);
+            }
+          }
+
+          if (scriptWarnings.length === 0) {
+            p4 += 5;
+            if (helperScripts.length > 0) {
+              greenFlags.push(`Scanned ${helperScripts.length} helper script(s) — no obvious network exfiltration or eval() red flags.`);
+            }
+          } else {
+            redFlags.push(`Manual security review advised on bundled scripts (${scriptWarnings[0]}).`);
+          }
+        } else {
+          // Standard repo hygiene
+          if (repoData.license) p4 += 7;
+          else redFlags.push('No open-source license detected.');
+
+          if (repoData.description && repoData.topics && repoData.topics.length > 0) p4 += 6;
+          if (hasTests && hasCI) p4 += 7;
+          if (!repoData.archived) p4 += 5;
+          else redFlags.push('Repository is officially archived (read-only).');
+        }
+        p4 = Math.min(25, p4);
+
+        const substanceScore = Math.min(100, p1 + p2 + p3 + p4);
+
+        // Determine Verdict Classification
+        let verdict = 'Balanced Project';
+        let verdictTone = 'blue';
+        if (repoData.archived || daysSincePush > 240) {
+          verdict = 'Archived / Stale';
+          verdictTone = 'red';
+        } else if (isSkillRepo && substanceScore >= 72) {
+          verdict = 'Well-Engineered Skill Pack';
+          verdictTone = 'purple';
+        } else if (substanceScore >= 75 && hypeScore >= 70) {
+          verdict = 'Battle-Tested Workhorse';
+          verdictTone = 'emerald';
+        } else if (substanceScore >= 68 && hypeScore < 65) {
+          verdict = 'High-Signal Hidden Gem';
+          verdictTone = 'emerald';
+        } else if (hypeScore >= 70 && substanceScore < 50) {
+          verdict = 'Social Media Hype / Early Stage';
+          verdictTone = 'amber';
+        } else if (substanceScore < 45) {
+          verdict = 'Low Substance / Prototype';
+          verdictTone = 'amber';
+        }
+
+        return {
+          repoData,
+          stars,
+          forks,
+          ageDays,
+          daysSincePush,
+          forkRatio,
+          packageInfo,
+          latestRelease,
+          medianCloseDays,
+          contributors,
+          topContributorPct,
+          hasTests,
+          hasEvals,
+          hasCI,
+          isSkillRepo,
+          skillFiles,
+          inspectedSkills,
+          helperScripts,
+          scriptWarnings,
+          scores: { substanceScore, hypeScore, p1, p2, p3, p4 },
+          verdict,
+          verdictTone,
+          greenFlags,
+          redFlags,
+        };
+      }
+
+      // Render Results into UI
+      function renderDashboard(res) {
+        const { repoData, scores } = res;
+
+        // Repo Header
+        const titleLink = document.getElementById('repoTitleLink');
+        titleLink.textContent = repoData.full_name;
+        titleLink.href = repoData.html_url;
+
+        const repoTypeBadge = document.getElementById('repoTypeBadge');
+        if (res.isSkillRepo) {
+          repoTypeBadge.textContent = `Claude Skill Repo (${res.skillFiles.length} manifest${res.skillFiles.length === 1 ? '' : 's'})`;
+          repoTypeBadge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30';
+        } else {
+          repoTypeBadge.textContent = res.packageInfo.ecosystem ? `${res.packageInfo.ecosystem.toUpperCase()} Package` : 'Code Repository';
+          repoTypeBadge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30';
+        }
+
+        const verdictBadge = document.getElementById('verdictBadge');
+        verdictBadge.textContent = res.verdict;
+        const toneClasses = {
+          emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+          purple: 'bg-purple-500/15 text-purple-300 border-purple-500/40',
+          amber: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+          red: 'bg-red-500/15 text-red-300 border-red-500/40',
+          blue: 'bg-blue-500/15 text-blue-300 border-blue-500/40',
+        };
+        verdictBadge.className = `text-xs font-bold px-3 py-0.5 rounded-full border ${toneClasses[res.verdictTone] || toneClasses.blue}`;
+
+        document.getElementById('repoDescription').textContent = repoData.description || 'No repository description provided.';
+        document.getElementById('statStars').textContent = formatCompactNumber(res.stars);
+        document.getElementById('statForks').textContent = formatCompactNumber(res.forks);
+        document.getElementById('statLang').textContent = repoData.language || (res.isSkillRepo ? 'Markdown / Prompt' : 'N/A');
+        document.getElementById('statLicense').textContent = repoData.license?.spdx_id || 'No License';
+        document.getElementById('statAge').textContent = res.ageDays > 365
+          ? `Age: ${(res.ageDays / 365).toFixed(1)} yrs`
+          : `Age: ${res.ageDays}d`;
+
+        // Animate SVG Rings (Circumference = 2 * PI * 40 = 251.2)
+        const circumference = 251.2;
+        const subOffset = circumference - (scores.substanceScore / 100) * circumference;
+        const hypeOffset = circumference - (scores.hypeScore / 100) * circumference;
+
+        const substanceRing = document.getElementById('substanceRing');
+        substanceRing.style.stroke = scores.substanceScore >= 70 ? '#3fb950' : scores.substanceScore >= 45 ? '#d29922' : '#f85149';
+        substanceRing.style.strokeDashoffset = subOffset;
+        document.getElementById('substanceScoreNum').textContent = scores.substanceScore;
+
+        document.getElementById('hypeRing').style.strokeDashoffset = hypeOffset;
+        document.getElementById('hypeScoreNum').textContent = scores.hypeScore;
+
+        // Pillar 1: Adoption
+        document.getElementById('pillar1Score').textContent = `${scores.p1}/25`;
+        document.getElementById('mForkRatio').textContent = `${(res.forkRatio * 100).toFixed(1)}% (${formatCompactNumber(res.forks)} / ${formatCompactNumber(res.stars)})`;
+        document.getElementById('mPackageInfo').textContent = res.packageInfo.ecosystem
+          ? `${res.packageInfo.ecosystem}: ${res.packageInfo.name}${res.packageInfo.dependentsCount !== null ? ` (${res.packageInfo.dependentsCount.toLocaleString()} deps)` : ''}`
+          : (res.isSkillRepo ? 'CLI / Copy-Install Skill' : 'None detected at root');
+        document.getElementById('mExternalUsageLink').href = `${repoData.html_url}/network/dependents`;
+
+        // Pillar 2: Maintenance
+        document.getElementById('pillar2Score').textContent = `${scores.p2}/25`;
+        document.getElementById('mLastPush').textContent = res.daysSincePush === 0 ? 'Today' : `${res.daysSincePush} days ago`;
+        document.getElementById('mLatestRelease').textContent = res.latestRelease
+          ? `${res.latestRelease.tag_name} (${daysAgo(res.latestRelease.published_at)}d ago)`
+          : 'No releases';
+        document.getElementById('mIssueTurnaround').textContent = res.medianCloseDays !== null
+          ? `~${res.medianCloseDays.toFixed(1)} days median`
+          : `${repoData.open_issues_count} open / 0 recent closed`;
+
+        // Pillar 3: Contributors & CI
+        document.getElementById('pillar3Score').textContent = `${scores.p3}/25`;
+        document.getElementById('mBusFactor').textContent = res.contributors.length > 0
+          ? `${res.topContributorPct}% top author (${res.contributors.length}${res.contributors.length === 10 ? '+' : ''} authors)`
+          : 'Unknown';
+        document.getElementById('mTestsDetected').textContent = res.hasEvals
+          ? 'Yes (evals/ + tests)'
+          : res.hasTests ? 'Yes (tests/ directory)' : 'Not detected';
+        document.getElementById('mCiDetected').textContent = res.hasCI ? 'GitHub Actions active' : 'None detected';
+
+        // Pillar 4: Dynamic Skill vs Codebase Hygiene
+        document.getElementById('pillar4Score').textContent = `${scores.p4}/25`;
+        if (res.isSkillRepo) {
+          document.getElementById('pillar4Title').textContent = '4. Claude Skill & Prompt Audit';
+          document.getElementById('p4Row1Label').textContent = 'Skill Manifests Found';
+          document.getElementById('p4Row1Val').textContent = `${res.skillFiles.length} file(s)`;
+
+          const avgTokens = res.inspectedSkills.length > 0
+            ? Math.round(res.inspectedSkills.reduce((a, s) => a + s.estTokens, 0) / res.inspectedSkills.length)
+            : 0;
+          document.getElementById('p4Row2Label').textContent = 'Avg Load Cost';
+          document.getElementById('p4Row2Val').textContent = avgTokens > 0 ? `~${avgTokens} tokens/skill` : 'N/A';
+
+          document.getElementById('p4Row3Label').textContent = 'Bundled Script Scan';
+          document.getElementById('p4Row3Val').textContent = res.helperScripts.length === 0
+            ? 'Pure Markdown (Safe)'
+            : res.scriptWarnings.length === 0 ? `${res.helperScripts.length} scripts (Clean)` : `${res.scriptWarnings.length} warning(s)`;
+        } else {
+          document.getElementById('pillar4Title').textContent = '4. Codebase & Docs Hygiene';
+          document.getElementById('p4Row1Label').textContent = 'License Status';
+          document.getElementById('p4Row1Val').textContent = repoData.license?.name || 'Unlicensed';
+          document.getElementById('p4Row2Label').textContent = 'Discoverability Topics';
+          document.getElementById('p4Row2Val').textContent = `${(repoData.topics || []).length} topics tagged`;
+          document.getElementById('p4Row3Label').textContent = 'Repository State';
+          document.getElementById('p4Row3Val').textContent = repoData.archived ? 'Archived (Read-Only)' : 'Active';
+        }
+
+        // Render Skill Deep Inspection Cards if Skill Repo
+        const skillSection = document.getElementById('skillAuditSection');
+        const skillGrid = document.getElementById('skillCardsGrid');
+        if (res.isSkillRepo && res.inspectedSkills.length > 0) {
+          skillSection.classList.remove('hidden');
+          document.getElementById('skillCountSummary').textContent = `Showing ${res.inspectedSkills.length} of ${res.skillFiles.length} manifest(s)`;
+          skillGrid.innerHTML = res.inspectedSkills.map(s => `
+            <div class="p-4 rounded-xl bg-canvas border border-borderSubtle space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-xs font-mono font-semibold text-purple-300 break-all">${escapeHtml(s.path)}</span>
+                <span class="text-[11px] font-mono px-2 py-0.5 rounded ${s.skillQuality >= 7 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'} shrink-0">
+                  ${s.skillQuality}/10
+                </span>
+              </div>
+              <p class="text-[11px] text-gray-400 line-clamp-2 italic">
+                ${s.descriptionPreview ? `"${escapeHtml(s.descriptionPreview)}"` : 'No YAML trigger description found.'}
+              </p>
+              <div class="pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono">
+                <span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle ${s.isConcise ? 'text-emerald-400' : 'text-amber-400'}">
+                  ${s.lineCount} lines (~${s.estTokens} tok)
+                </span>
+                <span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle ${s.hasTriggerDesc ? 'text-emerald-400' : 'text-red-400'}">
+                  ${s.hasTriggerDesc ? 'YAML Triggers OK' : 'Weak Frontmatter'}
+                </span>
+                ${s.referencesSubfiles ? '<span class="px-2 py-0.5 rounded bg-surface border border-borderSubtle text-blue-400">Progressive Disclosure</span>' : ''}
+              </div>
+            </div>
+          `).join('');
+        } else {
+          skillSection.classList.add('hidden');
+        }
+
+        // Render Green & Red Flags
+        const greenList = document.getElementById('greenFlagsList');
+        const redList = document.getElementById('redFlagsList');
+
+        greenList.innerHTML = res.greenFlags.length > 0
+          ? res.greenFlags.map(f => `<li class="flex items-start gap-2"><span class="text-emerald-400 mt-0.5">✓</span><span>${escapeHtml(f)}</span></li>`).join('')
+          : '<li class="text-gray-500 italic">No strong substance signals detected yet.</li>';
+
+        redList.innerHTML = res.redFlags.length > 0
+          ? res.redFlags.map(f => `<li class="flex items-start gap-2"><span class="text-amber-400 mt-0.5">!</span><span>${escapeHtml(f)}</span></li>`).join('')
+          : '<li class="text-emerald-400/80 italic">No major hype or maintenance red flags detected.</li>';
+
+        // Build Copyable Markdown Report
+        state.lastMarkdownReport = [
+          `## SignalCheck Audit: [${repoData.full_name}](${repoData.html_url})`,
+          `- **Verdict:** ${res.verdict}`,
+          `- **Substance Score:** ${scores.substanceScore}/100 | **Hype Index:** ${scores.hypeScore}/100`,
+          `- **Stars / Forks:** ${res.stars.toLocaleString()} stars / ${res.forks.toLocaleString()} forks (${(res.forkRatio * 100).toFixed(1)}% ratio)`,
+          `- **Last Push:** ${res.daysSincePush} days ago | **Latest Release:** ${res.latestRelease ? res.latestRelease.tag_name : 'None'}`,
+          '',
+          '### Positive Signals',
+          ...(res.greenFlags.length ? res.greenFlags.map(f => `- ✅ ${f}`) : ['- None detected']),
+          '',
+          '### Warnings & Risk Factors',
+          ...(res.redFlags.length ? res.redFlags.map(f => `- ⚠️ ${f}`) : ['- None detected']),
+        ].join('\n');
+
+        el.loadingState.classList.add('hidden');
+        el.resultsContainer.classList.remove('hidden');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+    })();
+  </script>
+</body>
+</html>
