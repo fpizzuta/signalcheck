@@ -805,10 +805,9 @@
 
           // Detect Claude Skills / Agent Instruction files
           // Only SKILL.md marks a skill repo. CLAUDE.md and .claude/ appear in ordinary projects too.
-          const skillFiles = filePaths.filter(p => /(^|\/)SKILL\.md$/i.test(p));
+          const allSkillFiles = filePaths.filter(p => /(^|\/)SKILL\.md$/i.test(p));
           const isTestPath = p => /(^|\/)(tests?|__tests__|spec|evals?)\//i.test(p) || /(^|\/)(test_[^/]*|[^/]*[._-]tests?\.[^/.]+)$/i.test(p);
           const helperScripts = filePaths.filter(p => /\.(py|sh|js|mjs|cjs|ts)$/i.test(p) && !isTestPath(p));
-          const isSkillRepo = skillFiles.length > 0;
 
           // Package registry detection (package.json or pyproject.toml)
           let packageInfo = { ecosystem: null, name: null, dependentsCount: null };
@@ -854,6 +853,14 @@
             } catch { /* ignore */ }
           }
 
+          // Decide whether this is really a skill repo. A library that ships one agent skill in a
+          // hidden folder (for example .agents/skills/) is still a library and keeps the standard rubric.
+          const visibleSkillFiles = allSkillFiles.filter(p => !p.split('/').some(seg => seg.startsWith('.')));
+          const isSkillRepo = packageInfo.ecosystem
+            ? visibleSkillFiles.length >= 3
+            : (visibleSkillFiles.length > 0 || allSkillFiles.length >= 3);
+          const skillFiles = isSkillRepo ? allSkillFiles : [];
+
           // Inspect up to 3 SKILL.md files (spread evenly across the repo) if present
           const inspectedSkills = [];
           if (skillFiles.length > 0) {
@@ -876,7 +883,7 @@
                 scriptsScanned++;
                 const riskyPatterns = [];
                 if (/\b(curl|wget)\b[^\n|]*\|\s*(ba|z)?sh\b/.test(rawScript)) riskyPatterns.push('pipe-to-shell download');
-                if (/\b(eval|exec)\s*\(/.test(rawScript)) riskyPatterns.push('dynamic eval()/exec()');
+                if (/(?<![.\w$])(eval|exec)\s*\(/.test(rawScript)) riskyPatterns.push('dynamic eval()/exec()');
                 if (/base64\s+(-d|--decode)|b64decode|\batob\s*\(/.test(rawScript)) riskyPatterns.push('base64 decoding');
                 if (/\brm\s+-rf?\b/.test(rawScript)) riskyPatterns.push('recursive delete (rm -rf)');
                 if (/\b(curl|wget)\b|requests\.(get|post|put)|urllib|\bfetch\s*\(|axios/.test(rawScript)) riskyPatterns.push('network access');
