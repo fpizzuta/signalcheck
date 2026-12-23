@@ -13,7 +13,7 @@ Star counts tell you what is popular, not what is healthy. SignalCheck reads a r
 | Score | What it measures |
 |---|---|
 | **Substance** (0-100) | Four pillars of 25 points each |
-| **Hype Index** (0-100) | Popularity only: star magnitude (log scale, max 60) plus lifetime star velocity (max 40). It does not feed into Substance. |
+| **Popularity** (0-100) | Star magnitude (log scale, max 60) plus lifetime star velocity (max 40). It does not feed into Substance. |
 
 The four Substance pillars:
 

@@ -239,7 +239,7 @@
             </div>
           </div>
 
-          <!-- Right: Dual Score Gauges (Substance vs Hype) -->
+          <!-- Right: Dual Score Gauges (Substance vs Popularity) -->
           <div class="flex items-center justify-around sm:justify-end gap-6 pt-4 lg:pt-0 border-t lg:border-t-0 border-borderSubtle">
             <!-- Substance Score Ring -->
             <div class="flex flex-col items-center">
@@ -257,7 +257,7 @@
               <span class="text-[11px] text-gray-500">Engineering & Usage</span>
             </div>
 
-            <!-- Hype Score Ring -->
+            <!-- Popularity Score Ring -->
             <div class="flex flex-col items-center">
               <div class="relative w-24 h-24 flex items-center justify-center">
                 <svg class="w-24 h-24" viewBox="0 0 100 100">
@@ -269,7 +269,7 @@
                   <span class="text-[10px] uppercase tracking-wider text-gray-400">/ 100</span>
                 </div>
               </div>
-              <span class="mt-1.5 text-xs font-semibold text-purple-400">Hype Index</span>
+              <span class="mt-1.5 text-xs font-semibold text-purple-400">Popularity</span>
               <span class="text-[11px] text-gray-500">Stars + lifetime avg velocity</span>
             </div>
           </div>
@@ -411,7 +411,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-borderSubtle pb-4">
           <div>
             <h3 class="text-base font-semibold text-white">Diagnostic Signals</h3>
-            <p class="text-xs text-gray-400">Concrete evidence behind the Substance vs. Hype verdict</p>
+            <p class="text-xs text-gray-400">Concrete evidence behind the Substance vs. Popularity verdict</p>
           </div>
           <button id="copyReportBtn" type="button" class="px-3.5 py-2 rounded-lg bg-canvas hover:bg-surfaceHover border border-borderSubtle text-xs font-medium text-gray-200 hover:text-white transition flex items-center gap-2">
             <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -435,7 +435,7 @@
           <div class="space-y-2.5">
             <h4 class="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-              Hype Warnings & Risk Factors
+              Things to Check
             </h4>
             <ul id="redFlagsList" class="space-y-2 text-xs text-gray-300"></ul>
           </div>
@@ -957,7 +957,7 @@
         }
       }
 
-      // Core Scoring Engine (Substance vs. Hype)
+      // Core Scoring Engine (Substance vs. Popularity)
       function computeAuditScores(ctx) {
         const {
           repoData, releases, closedIssues, contributors,
@@ -988,7 +988,7 @@
           redFlags.push('GitHub truncated the file tree for this large repository, so test, CI and skill detection may be incomplete.');
         }
 
-        // --- HYPE SCORE (0 - 100) ---
+        // --- POPULARITY SCORE (0 - 100) ---
         // Measures raw star count + star velocity (viral spikes)
         const starMagnitude = Math.min(60, Math.log10(stars + 1) * 12);
         const velocityScore = Math.min(40, starsPerDay * 2.5);
@@ -1241,23 +1241,23 @@
         } else if (substanceScore >= 75 && hypeScore >= 70) {
           verdict = 'Battle-Tested Workhorse';
           verdictTone = 'emerald';
-          verdictReason = `Substance ${substanceScore} (needs 75 or more) and Hype ${hypeScore} (needs 70 or more).`;
+          verdictReason = `Substance ${substanceScore} (needs 75 or more) and Popularity ${hypeScore} (needs 70 or more).`;
         } else if (substanceScore >= 68 && hypeScore < 65) {
           verdict = 'High-Signal Hidden Gem';
           verdictTone = 'emerald';
-          verdictReason = `Substance ${substanceScore} (needs 68 or more) with Hype ${hypeScore} (must be under 65).`;
+          verdictReason = `Substance ${substanceScore} (needs 68 or more) with Popularity ${hypeScore} (must be under 65).`;
         } else if (hypeScore >= 70 && substanceScore < 50) {
-          verdict = 'Social Media Hype / Early Stage';
+          verdict = 'Popular, Still Maturing';
           verdictTone = 'amber';
-          verdictReason = `Hype ${hypeScore} (70 or more) is well ahead of Substance ${substanceScore} (under 50).`;
+          verdictReason = `Popularity ${hypeScore} (70 or more) is well ahead of Substance ${substanceScore} (under 50).`;
         } else if (substanceScore < 45) {
-          verdict = 'Low Substance / Prototype';
+          verdict = 'Early Stage / Limited Signals';
           verdictTone = 'amber';
           verdictReason = `Substance ${substanceScore} is under 45.`;
         } else {
           verdictReason = isSkillRepo
             ? `No other rule matched. A skill pack verdict needs Substance 72 or more (currently ${substanceScore}).`
-            : `No other rule matched. Workhorse needs Substance 75 and Hype 70 (currently ${substanceScore} and ${hypeScore}). Hidden Gem needs Substance 68 with Hype under 65.`;
+            : `No other rule matched. Workhorse needs Substance 75 and Popularity 70 (currently ${substanceScore} and ${hypeScore}). Hidden Gem needs Substance 68 with Popularity under 65.`;
         }
 
         return {
@@ -1322,7 +1322,7 @@
         const hypeRows = res.hypeBreakdown;
         html += `<div>
           <div class="flex items-baseline justify-between mb-2">
-            <h4 class="text-sm font-semibold text-white">Hype Index</h4>
+            <h4 class="text-sm font-semibold text-white">Popularity</h4>
             <span class="text-xs font-mono text-gray-300">${res.scores.hypeScore}/100</span>
           </div>
           <div class="overflow-x-auto"><table class="w-full text-xs"><tbody>${hypeRows.map(r => `<tr class="border-t border-borderSubtle align-top">
@@ -1330,12 +1330,12 @@
             <td class="py-2 pr-3 font-mono whitespace-nowrap text-gray-300">${r.points}/${r.max}</td>
             <td class="py-2 text-gray-400">${escapeHtml(r.note)}</td>
           </tr>`).join('')}</tbody></table></div>
-          <p class="text-[11px] text-gray-500 mt-1">The Hype Index measures popularity only. It does not feed into the Substance Score.</p>
+          <p class="text-[11px] text-gray-500 mt-1">The Popularity score measures star count and star velocity only. It does not feed into the Substance Score.</p>
         </div>
         <div>
           <h4 class="text-sm font-semibold text-white mb-1">Verdict: ${escapeHtml(res.verdict)}</h4>
           <p class="text-xs text-gray-400">${escapeHtml(res.verdictReason)}</p>
-          <p class="text-[11px] text-gray-500 mt-1">Rules are checked in this order, and the first match wins: archived or stale; skill pack (skill repo, Substance 72+); workhorse (Substance 75+, Hype 70+); hidden gem (Substance 68+, Hype under 65); hype (Hype 70+, Substance under 50); low substance (under 45); otherwise balanced.</p>
+          <p class="text-[11px] text-gray-500 mt-1">Rules are checked in this order, and the first match wins: archived or stale; skill pack (skill repo, Substance 72+); workhorse (Substance 75+, Popularity 70+); hidden gem (Substance 68+, Popularity under 65); popular, still maturing (Popularity 70+, Substance under 50); early stage (Substance under 45); otherwise balanced.</p>
         </div>`;
         body.innerHTML = html;
       }
@@ -1350,7 +1350,7 @@
           rows.forEach(r => out.push(`| ${cell(r.label)} | ${r.points}${r.max > 0 ? '/' + r.max : ''} | ${cell(r.note)} |`));
           out.push('');
         });
-        out.push(`**Hype Index: ${res.scores.hypeScore}/100**`, '', '| Item | Points | Reason |', '| --- | --- | --- |');
+        out.push(`**Popularity: ${res.scores.hypeScore}/100**`, '', '| Item | Points | Reason |', '| --- | --- | --- |');
         res.hypeBreakdown.forEach(r => out.push(`| ${cell(r.label)} | ${r.points}/${r.max} | ${cell(r.note)} |`));
         out.push('', `**Verdict (${res.verdict}):** ${res.verdictReason}`);
         return out;
@@ -1510,20 +1510,20 @@
 
         redList.innerHTML = res.redFlags.length > 0
           ? res.redFlags.map(f => `<li class="flex items-start gap-2"><span class="text-amber-400 mt-0.5">!</span><span>${escapeHtml(f)}</span></li>`).join('')
-          : '<li class="text-emerald-400/80 italic">No major hype or maintenance red flags detected.</li>';
+          : '<li class="text-emerald-400/80 italic">No major maintenance concerns detected.</li>';
 
         // Build Copyable Markdown Report
         state.lastMarkdownReport = [
           `## SignalCheck Audit: [${repoData.full_name}](${repoData.html_url})`,
           `- **Verdict:** ${res.verdict}`,
-          `- **Substance Score:** ${scores.substanceScore}/100 | **Hype Index:** ${scores.hypeScore}/100`,
+          `- **Substance Score:** ${scores.substanceScore}/100 | **Popularity:** ${scores.hypeScore}/100`,
           `- **Stars / Forks:** ${res.stars.toLocaleString()} stars / ${res.forks.toLocaleString()} forks (${(res.forkRatio * 100).toFixed(1)}% ratio)`,
           `- **Last Push:** ${res.daysSincePush} days ago | **Latest Release:** ${res.latestRelease ? res.latestRelease.tag_name : 'None'}`,
           '',
           '### Positive Signals',
           ...(res.greenFlags.length ? res.greenFlags.map(f => `- ✅ ${f}`) : ['- None detected']),
           '',
-          '### Warnings & Risk Factors',
+          '### Things to Check',
           ...(res.redFlags.length ? res.redFlags.map(f => `- ⚠️ ${f}`) : ['- None detected']),
           ...breakdownMarkdown(res),
         ].join('\n');
